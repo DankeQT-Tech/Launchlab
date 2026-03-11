@@ -1,0 +1,7 @@
+{
+  "name": "4linkAnalyzer",
+  "author": "DankeQT",
+  "version": "0.3",
+  "description": "4-link suspension analyzer",
+  "type": "lua"
+}
