@@ -3,6 +3,10 @@
 local M = {}
 
 M.dependencies = { "ui_imgui" }
+M._logStopDistanceDefaultM = 402.0
+M._tuningSnapshot = nil
+M._jsonExportTargetHz = 10.0
+M._logTimingStartSpeedMph = 0.7
 
 local im = ui_imgui
 
@@ -96,6 +100,8 @@ local logFourShowICPtr = im.BoolPtr(false)
 local logFourShowASCogPtr = im.BoolPtr(false)
 local logFourShowBarsPtr = im.BoolPtr(false)
 local logFourShowAxlePtr = im.BoolPtr(false)
+M._logFourShowSpeedPtr = M._logFourShowSpeedPtr or im.BoolPtr(false)
+M._logFourShowPitchPtr = M._logFourShowPitchPtr or im.BoolPtr(false)
 local logFourShowFWSpeedPtr = im.BoolPtr(false)
 local logFourShowRWSpeedPtr = im.BoolPtr(false)
 local logFourShowDSSpeedPtr = im.BoolPtr(false)
@@ -123,6 +129,8 @@ local logGraphZoomPtr = im.FloatPtr(1.0)
 local logGraphPanXPtr = im.FloatPtr(0.0)
 local logGraphPanYPtr = im.FloatPtr(0.0)
 local logGraphDragState = { active = false, x = 0, y = 0 }
+M._logStopAtDistancePtr = im.BoolPtr(true)
+M._logStopDistanceMPtr = im.FloatPtr(M._logStopDistanceDefaultM)
 
 local ACTION_LOG = {
   enabled = false,
@@ -537,6 +545,7 @@ M._resetBoolFalsePtrs = {
 M._resetBoolTruePtrs = {
   logAutoStartTransbrakePtr,
   logStopOnBrakePtr,
+  M._logStopAtDistancePtr,
 }
 
 M._resetNumberDefaults = {
@@ -556,6 +565,7 @@ M._resetNumberDefaults = {
   { logPlotXAxisModePtr, 0 },
   { logPlotSmoothWindowPtr, 5 },
   { logPlotSmoothModePtr, 0 },
+  { M._logStopDistanceMPtr, M._logStopDistanceDefaultM },
   { logGraphZoomPtr, 1.0 },
   { logGraphPanXPtr, 0.0 },
   { logGraphPanYPtr, 0.0 },
@@ -663,6 +673,11 @@ function M.on4linkDataCollected(data)
   if type(data) ~= "table" then return end
   data.nodes = data.nodes or {}
   data.missing = data.missing or {}
+  if data.tuningSnapshot == false then
+    M._tuningSnapshot = nil
+  elseif type(data.tuningSnapshot) == "table" then
+    M._tuningSnapshot = data.tuningSnapshot
+  end
 
   dbg_rx_throttled(data)
 
@@ -1122,6 +1137,7 @@ local function calculate(packet)
   local displayPinionAngleDeg = pinionAngleDeg
   local frontWheelSpeedMS = tonumber(packet.frontWheelSpeedMS)
   local rearWheelSpeedMS = tonumber(packet.rearWheelSpeedMS)
+  local pitchDeg = tonumber(packet.pitchDeg)
   local driveshaftRpm = tonumber(packet.driveshaftRpm)
   local boostKPa = tonumber(packet.boostKPa)
   local boostSource = packet.boostSource
@@ -1185,6 +1201,7 @@ local function calculate(packet)
     driveshaftAngleDeg = displayPinionAngleDeg,
     frontWheelSpeedMS = frontWheelSpeedMS,
     rearWheelSpeedMS = rearWheelSpeedMS,
+    pitchDeg = pitchDeg,
     driveshaftRpm = driveshaftRpm,
     boostKPa = boostKPa,
     boostSource = boostSource,
@@ -2351,6 +2368,8 @@ function APP_SETTINGS.collect()
     log = {
       autoStartOnTransbrake = logAutoStartTransbrakePtr[0],
       stopOnBrake = logStopOnBrakePtr[0],
+      stopAtDistance = M._logStopAtDistancePtr[0],
+      stopDistanceM = M._logStopDistanceMPtr[0],
       xAxisMode = logPlotXAxisModePtr[0],
       normalizePlot = logPlotNormalizePtr[0],
       globalSmooth = logPlotSmoothWindowPtr[0],
@@ -2390,6 +2409,8 @@ function APP_SETTINGS.signature()
   pushBool(useCogOverridePtr[0]); pushNum(cgY_mPtr[0], 10000); pushNum(cgZ_mPtr[0], 10000)
   pushBool(logAutoStartTransbrakePtr[0])
   pushBool(logStopOnBrakePtr[0])
+  pushBool(M._logStopAtDistancePtr[0])
+  pushNum(M._logStopDistanceMPtr[0], 1000)
   push(logPlotXAxisModePtr[0] or 0)
   pushBool(logPlotNormalizePtr[0])
   push(logPlotSmoothWindowPtr[0] or 0)
@@ -2481,6 +2502,8 @@ function APP_SETTINGS.apply(data)
 
   logAutoStartTransbrakePtr[0] = APP_SETTINGS.toBool(logCfg.autoStartOnTransbrake, logAutoStartTransbrakePtr[0])
   logStopOnBrakePtr[0] = APP_SETTINGS.toBool(logCfg.stopOnBrake, logStopOnBrakePtr[0])
+  M._logStopAtDistancePtr[0] = APP_SETTINGS.toBool(logCfg.stopAtDistance, M._logStopAtDistancePtr[0])
+  M._logStopDistanceMPtr[0] = APP_SETTINGS.toNumber(logCfg.stopDistanceM, M._logStopDistanceMPtr[0], 1, 5000)
   logPlotXAxisModePtr[0] = APP_SETTINGS.toNumber(logCfg.xAxisMode, logPlotXAxisModePtr[0], 0, 3)
   logPlotNormalizePtr[0] = APP_SETTINGS.toBool(logCfg.normalizePlot, logPlotNormalizePtr[0])
   logPlotSmoothWindowPtr[0] = APP_SETTINGS.toNumber(logCfg.globalSmooth, logPlotSmoothWindowPtr[0], 0, 200)
@@ -2563,55 +2586,76 @@ local function saveShockLogFile()
   local fname = string.format("shocklog_%s.json", os.date("%Y%m%d_%H%M%S"))
   local path = dir .. fname
 
+  local exportData = M._buildShockLogExportData(SHOCK_LOG.data, SHOCK_LOG.interval)
+  local splitTimes = M._buildShockLogSplitTimes and M._buildShockLogSplitTimes(SHOCK_LOG.data, SHOCK_LOG.interval) or {}
+  local tuningSnapshot = M._buildLiveTuningSnapshot and M._buildLiveTuningSnapshot() or {}
+  local mainWindowSnapshot = M._buildMainWindowSnapshot and M._buildMainWindowSnapshot() or {}
+  if next(tuningSnapshot) == nil and type(M._tuningSnapshot) == "table" then
+    local src = type(M._tuningSnapshot.vars) == "table" and M._tuningSnapshot.vars or M._tuningSnapshot
+    local titles = type(M._tuningSnapshot.titles) == "table" and M._tuningSnapshot.titles or nil
+    local categories = type(M._tuningSnapshot.categories) == "table" and M._tuningSnapshot.categories or nil
+    local entries = {}
+    for key, value in pairs(src) do
+      if type(key) == "string" and key ~= "" and type(value) ~= "table" and value ~= nil then
+        local displayName = (titles and titles[key]) or tostring(key):gsub("^%$", ""):gsub("_", " ")
+        local resolvedCategory = M._resolveTuningSnapshotCategory(categories and categories[key], nil, displayName, key)
+        entries[#entries + 1] = {
+          name = displayName,
+          value = value,
+          category = resolvedCategory,
+          key = key,
+          min = nil,
+          max = nil,
+          step = nil,
+        }
+      end
+    end
+    tuningSnapshot = M._groupTuningSnapshotEntries(entries)
+  end
   local payload = {
-    meta = {
-      created = os.date("!%Y-%m-%dT%H:%M:%SZ"),
-      unitLen = "m",
-      frontStrokeIn = frontShockStrokeInPtr[0],
-      rearStrokeIn = rearShockStrokeInPtr[0],
-      sampleIntervalSec = SHOCK_LOG.interval,
-      sampleRateHz = (SHOCK_LOG.interval > 0) and (1 / SHOCK_LOG.interval) or nil,
-      signalRatesHz = (function()
-        local rates = {}
-        local ptrs = SHOCK_LOG.channelHzPtrs or {}
-        local itv = SHOCK_LOG and SHOCK_LOG.interval or (1 / 60)
-        local defHz = 60
-        if type(itv) == "number" and itv > 0 then
-          defHz = math.floor((1 / itv) + 0.5)
-          if defHz < 1 then defHz = 1 end
-          if defHz > 60 then defHz = 60 end
-        end
-        for i = 1, #LOG_CHANNELS do
-          local key = LOG_CHANNELS[i].key
-          if key then
-            local p = ptrs[key]
-            local hz = (p and p[0]) or defHz
-            if hz < 1 then hz = 1 end
-            if hz > 60 then hz = 60 end
-            rates[key] = hz
-          end
-        end
-        return rates
-      end)(),
-      zeroOffset = SHOCK_LOG.zeroOffset or 0,
-    },
-    data = SHOCK_LOG.data,
-    events = SHOCK_LOG.events,
+    splitTimes = splitTimes,
+    tuningSnapshot = tuningSnapshot,
+    ["4linkResults"] = mainWindowSnapshot,
+    data = exportData,
   }
 
   local ok = false
-  if type(jsonWriteFile) == "function" then
-    ok = pcall(jsonWriteFile, path, payload, true)
-  else
-    local enc = (type(jsonEncode) == "function") and jsonEncode or nil
-    if enc then
-      local f = io.open(path, "w")
-      if f then
-        f:write(enc(payload))
-        f:close()
-        ok = true
-      end
+  local tuningJson = M._encodeTuningSnapshotPretty and M._encodeTuningSnapshotPretty(tuningSnapshot) or nil
+  local mainJson = M._encodeMainWindowSnapshotPretty and M._encodeMainWindowSnapshotPretty(mainWindowSnapshot) or nil
+  local splitJson = nil
+  if type(jsonEncodePretty) == "function" then
+    splitJson = jsonEncodePretty(splitTimes or {}, 1)
+  elseif type(jsonEncode) == "function" then
+    splitJson = jsonEncode(splitTimes or {})
+  end
+  local dataJson = nil
+  if type(jsonEncodePretty) == "function" then
+    dataJson = jsonEncodePretty(exportData or {}, 1)
+  elseif type(jsonEncode) == "function" then
+    dataJson = jsonEncode(exportData or {})
+  end
+
+  if tuningJson and mainJson and splitJson and dataJson then
+    local f = io.open(path, "w")
+    if f then
+      f:write("{\n")
+      f:write("  \"splitTimes\": ")
+      f:write(splitJson)
+      f:write(",\n")
+      f:write("  \"tuningSnapshot\": ")
+      f:write(tuningJson)
+      f:write(",\n")
+      f:write("  \"4linkResults\": ")
+      f:write(mainJson)
+      f:write(",\n")
+      f:write("  \"data\": ")
+      f:write(dataJson)
+      f:write("\n}\n")
+      f:close()
+      ok = true
     end
+  elseif type(jsonWriteFile) == "function" then
+    ok = pcall(jsonWriteFile, path, payload, true)
   end
 
   if ok then
@@ -2620,6 +2664,606 @@ local function saveShockLogFile()
   else
     dbg_add("Shock log save failed: " .. tostring(path))
   end
+end
+
+function M._exportMergeRow(dst, src)
+  if type(src) ~= "table" then return dst end
+  dst = dst or {}
+  for k, v in pairs(src) do
+    if type(v) == "table" then
+      local child = dst[k]
+      if type(child) ~= "table" then child = {} end
+      dst[k] = M._exportMergeRow(child, v)
+    elseif v ~= nil then
+      dst[k] = v
+    end
+  end
+  return dst
+end
+
+function M._groupTuningSnapshotEntries(entries)
+  if type(entries) ~= "table" then return {} end
+
+  local grouped = {}
+  local groupedNames = {}
+  for i = 1, #entries do
+    local row = entries[i]
+    if type(row) == "table" then
+      local category = tostring(row.category or "Other")
+      local bucket = grouped[category]
+      local bucketNames = groupedNames[category]
+      if not bucket then
+        bucket = {}
+        grouped[category] = bucket
+        bucketNames = {}
+        groupedNames[category] = bucketNames
+      end
+
+      local displayName = tostring(row.name or "")
+      if displayName == "" then
+        displayName = "Unnamed"
+      end
+
+      if bucketNames[displayName] then
+        local keyLower = tostring(row.key or ""):lower()
+        if keyLower:find("left", 1, true) or keyLower:find("_l", 1, true) or keyLower:find("lf", 1, true) or keyLower:find("lr", 1, true) then
+          displayName = displayName .. " Left"
+        elseif keyLower:find("right", 1, true) or keyLower:find("_r", 1, true) or keyLower:find("rf", 1, true) or keyLower:find("rr", 1, true) then
+          displayName = displayName .. " Right"
+        end
+      end
+
+      if bucketNames[displayName] then
+        local baseName = displayName
+        local idx = 2
+        while bucketNames[displayName] do
+          displayName = string.format("%s #%d", baseName, idx)
+          idx = idx + 1
+        end
+      end
+
+      bucketNames[displayName] = true
+      local item = {
+        name = displayName,
+        value = row.value,
+      }
+      if row.min ~= nil then item.min = row.min end
+      if row.max ~= nil then item.max = row.max end
+      if row.step ~= nil then item.step = row.step end
+      bucket[#bucket + 1] = item
+    end
+  end
+
+  local categoryNames = {}
+  for category in pairs(grouped) do
+    categoryNames[#categoryNames + 1] = category
+  end
+  table.sort(categoryNames, function(a, b)
+    return tostring(a):lower() < tostring(b):lower()
+  end)
+
+  local out = {}
+  for i = 1, #categoryNames do
+    local category = categoryNames[i]
+    local items = grouped[category]
+    table.sort(items, function(a, b)
+      return tostring(a.name or ""):lower() < tostring(b.name or ""):lower()
+    end)
+    out[#out + 1] = {
+      category = category,
+      items = items,
+    }
+  end
+
+  return out
+end
+
+function M._extractTuningStep(def)
+  if type(def) ~= "table" then return nil end
+  local candidates = { def.stepDis, def.step, def.increment, def.stepSize, def.step_value }
+  for i = 1, #candidates do
+    local n = tonumber(candidates[i])
+    if n ~= nil then return n end
+  end
+  return nil
+end
+
+function M._toTuningDisplayValue(def, rawValue)
+  local raw = tonumber(rawValue)
+  if raw == nil or type(def) ~= "table" then
+    return rawValue
+  end
+
+  local minRaw = tonumber(def.min)
+  local maxRaw = tonumber(def.max)
+  local minDis = tonumber(def.minDis)
+  local maxDis = tonumber(def.maxDis)
+
+  if minRaw ~= nil and maxRaw ~= nil and minDis ~= nil and maxDis ~= nil and math.abs(maxRaw - minRaw) > 1e-12 then
+    return minDis + (raw - minRaw) * (maxDis - minDis) / (maxRaw - minRaw)
+  end
+
+  return raw
+end
+
+function M._resolveTuningSnapshotCategory(baseCategory, subCategory, name, key)
+  local category = tostring(baseCategory or "Other")
+  local categoryLower = category:lower()
+  local subCategoryLower = tostring(subCategory or ""):lower()
+  local nameLower = tostring(name or ""):lower()
+  local keyLower = tostring(key or ""):lower()
+
+  if categoryLower:find("suspension", 1, true) or categoryLower:find("shock", 1, true) then
+    if subCategoryLower == "front" then
+      return "Front Suspension"
+    end
+    if subCategoryLower == "rear" then
+      return "Rear Suspension"
+    end
+
+    local frontHint = nameLower:find("front", 1, true)
+      or keyLower:find("front", 1, true)
+      or keyLower:match("_[fl]f?$")
+      or keyLower:match("_front$")
+      or keyLower:match("^f_")
+    local rearHint = nameLower:find("rear", 1, true)
+      or keyLower:find("rear", 1, true)
+      or keyLower:match("_[lr]r?$")
+      or keyLower:match("_rear$")
+      or keyLower:match("^r_")
+
+    if frontHint and not rearHint then
+      return "Front Suspension"
+    end
+    if rearHint and not frontHint then
+      return "Rear Suspension"
+    end
+
+    if nameLower:find("4-link", 1, true)
+      or nameLower:find("anti-roll", 1, true)
+      or nameLower:find("rebound", 1, true)
+      or keyLower:find("4link", 1, true)
+      or keyLower:find("rebound", 1, true)
+    then
+      return "Rear Suspension"
+    end
+
+    if nameLower:find("travel limiter", 1, true)
+      or nameLower:find("compression limiter", 1, true)
+      or keyLower:find("travel", 1, true)
+      or keyLower:find("compression", 1, true)
+    then
+      return "Front Suspension"
+    end
+
+    return "Rear Suspension"
+  end
+
+  return category
+end
+
+function M._encodeTuningSnapshotPretty(snapshot)
+  if type(snapshot) ~= "table" then return "{}" end
+  local enc = (type(jsonEncode) == "function") and jsonEncode or nil
+  if not enc then return "{}" end
+
+  local lines = { "{\n" }
+  for i = 1, #snapshot do
+    local group = snapshot[i]
+    if type(group) == "table" then
+      local category = group.category or "Other"
+      local items = type(group.items) == "table" and group.items or {}
+      lines[#lines + 1] = "    " .. enc(category) .. ": {\n"
+      for j = 1, #items do
+        local item = items[j]
+        if type(item) == "table" then
+          lines[#lines + 1] = "      " .. enc(item.name or "") .. ": {\n"
+          lines[#lines + 1] = "        \"value\": " .. enc(item.value)
+          if item.min ~= nil then
+            lines[#lines + 1] = ",\n        \"min\": " .. enc(item.min)
+          end
+          if item.max ~= nil then
+            lines[#lines + 1] = ",\n        \"max\": " .. enc(item.max)
+          end
+          if item.step ~= nil then
+            lines[#lines + 1] = ",\n        \"step\": " .. enc(item.step)
+          end
+          lines[#lines + 1] = "\n      }"
+          if j < #items then
+            lines[#lines + 1] = ","
+          end
+          lines[#lines + 1] = "\n"
+        end
+      end
+      lines[#lines + 1] = "    }"
+      if i < #snapshot then
+        lines[#lines + 1] = ","
+      end
+      lines[#lines + 1] = "\n"
+    end
+  end
+  lines[#lines + 1] = "  }"
+  return table.concat(lines)
+end
+
+function M._buildMainWindowSnapshot()
+  if type(lastCalc) ~= "table" then
+    return {}
+  end
+
+  local sections = {}
+  local function addSection(title, rows)
+    if type(rows) ~= "table" or #rows == 0 then return end
+    sections[#sections + 1] = {
+      title = title,
+      items = rows,
+    }
+  end
+  local function addRow(rows, name, value)
+    if value == nil or value == "" then return end
+    rows[#rows + 1] = {
+      name = name,
+      value = value,
+    }
+  end
+  local function fmtLen(vIn)
+    if type(vIn) ~= "number" then return nil end
+    return joinValueUnit(uiFmtFromIn(vIn, 1), uiUnitStr())
+  end
+  local function fmtPercent(v, decimals)
+    if type(v) ~= "number" then return nil end
+    decimals = decimals or 0
+    local fmt = "%." .. tostring(decimals) .. "f %%"
+    return string.format(fmt, clampNearZero(v, 0.5))
+  end
+  local function fmtDegValue(vDeg, decimals)
+    if type(vDeg) ~= "number" then return nil end
+    decimals = decimals or 2
+    local fmt = "%." .. tostring(decimals) .. "f deg"
+    return string.format(fmt, clampNearZero(vDeg, 0.01))
+  end
+
+  local overview = {}
+  addRow(overview, "Anti-squat", fmtPercent(lastCalc.antiSquatAtCogPct, 0))
+  addRow(overview, "Wheelbase", fmtLen(lastCalc.wheelbaseIn))
+  if type(lastCalc.frontPct) == "number" and type(lastCalc.rearPct) == "number" then
+    if type(lastCalc.massKg) == "number" then
+      local massVal = lastCalc.massKg
+      local massUnit = "kg"
+      if not useMetricPtr[0] then
+        massVal = massVal * 2.20462262185
+        massUnit = "lbs"
+      end
+      addRow(overview, "Weight", string.format("%.0f %s", massVal, massUnit))
+    end
+    addRow(overview, "Weight Split", string.format("F %.0f%% / R %.0f%%", lastCalc.frontPct, lastCalc.rearPct))
+  end
+  addSection("Overview", overview)
+
+  local geom = {}
+  addRow(geom, "IC Length", fmtLen(lastCalc.icLengthIn))
+  addRow(geom, "IC Height", fmtLen(lastCalc.icHeightIn))
+  addRow(geom, "Pinion Angle", fmtDegValue(lastCalc.driveshaftAngleDeg, 2))
+  addSection("4-Link Geometry", geom)
+
+  local showRLSides = useRLSidesPtr and useRLSidesPtr[0]
+  local sideGeom = (type(lastCalc.sideGeom) == "table") and lastCalc.sideGeom or {}
+  local activeSide = tostring(lastCalc.side or "L")
+  local leftGeom = sideGeom.L
+  local rightGeom = sideGeom.R
+  if not leftGeom and activeSide == "L" then leftGeom = lastCalc end
+  if not rightGeom and activeSide == "R" then rightGeom = lastCalc end
+
+  local function buildArmRows(geomData)
+    local rows = {}
+    if type(geomData) ~= "table" then return rows end
+    addRow(rows, "Upper Arm Length", fmtLen(geomData.upperLenIn))
+    addRow(rows, "Upper Arm Angle", fmtDegValue(geomData.upperDeg, 0))
+    addRow(rows, "Lower Arm Length", fmtLen(geomData.lowerLenIn))
+    addRow(rows, "Lower Arm Angle", fmtDegValue(geomData.lowerDeg, 0))
+    return rows
+  end
+
+  if showRLSides then
+    addSection("Left 4-Link", buildArmRows(leftGeom))
+    addSection("Right 4-Link", buildArmRows(rightGeom))
+  else
+    addSection("4-Link Arms", buildArmRows(activeSide == "R" and rightGeom or leftGeom or lastCalc))
+  end
+
+  return sections
+end
+
+function M._encodeMainWindowSnapshotPretty(snapshot)
+  if type(snapshot) ~= "table" then return "{}" end
+  local enc = (type(jsonEncode) == "function") and jsonEncode or nil
+  if not enc then return "{}" end
+
+  local lines = { "{\n" }
+  for i = 1, #snapshot do
+    local section = snapshot[i]
+    if type(section) == "table" then
+      local title = section.title or "Other"
+      local items = type(section.items) == "table" and section.items or {}
+      lines[#lines + 1] = "    " .. enc(title) .. ": {\n"
+      for j = 1, #items do
+        local item = items[j]
+        if type(item) == "table" then
+          lines[#lines + 1] = "      "
+            .. enc(item.name or "")
+            .. ": "
+            .. enc(item.value)
+          if j < #items then
+            lines[#lines + 1] = ","
+          end
+          lines[#lines + 1] = "\n"
+        end
+      end
+      lines[#lines + 1] = "    }"
+      if i < #snapshot then
+        lines[#lines + 1] = ","
+      end
+      lines[#lines + 1] = "\n"
+    end
+  end
+  lines[#lines + 1] = "  }"
+  return table.concat(lines)
+end
+
+function M._buildLiveTuningSnapshot()
+  local values = {}
+  if not (core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData) then
+    return {}
+  end
+
+  local ok, vehData = pcall(core_vehicle_manager.getPlayerVehicleData)
+  if not ok or type(vehData) ~= "table" then
+    return {}
+  end
+
+  local configVars = (((vehData or {}).config or {}).vars)
+  local variableDefs = (((vehData or {}).vdata or {}).variables)
+
+  if type(variableDefs) == "table" then
+    for key, def in pairs(variableDefs) do
+      if type(key) == "string" and key ~= "" then
+        local value = nil
+        if type(def) == "table" and def.val ~= nil then
+          value = def.val
+        elseif type(configVars) == "table" and configVars[key] ~= nil then
+          value = configVars[key]
+        end
+        if type(value) ~= "table" and value ~= nil then
+          values[key] = value
+        end
+      end
+    end
+  end
+
+  if type(configVars) == "table" then
+    for key, value in pairs(configVars) do
+      if type(key) == "string" and key ~= "" and type(value) ~= "table" and value ~= nil then
+        values[key] = value
+      end
+    end
+  end
+
+  local entries = {}
+  for key, value in pairs(values) do
+    local def = type(variableDefs) == "table" and variableDefs[key] or nil
+    local name = nil
+    local category = nil
+    local subCategory = nil
+    if type(def) == "table" then
+      if type(def.title) == "string" and def.title ~= "" then
+        name = def.title
+      elseif type(def.name) == "string" and def.name ~= "" then
+        name = def.name
+      end
+      if type(def.category) == "string" and def.category ~= "" then
+        category = def.category
+      end
+      if type(def.subCategory) == "string" and def.subCategory ~= "" then
+        subCategory = def.subCategory
+      end
+    end
+    if not name or name == "" then
+      name = tostring(key):gsub("^%$", ""):gsub("_", " ")
+    end
+
+    local row = {
+      name = name,
+      value = M._toTuningDisplayValue(def, value),
+      key = key,
+      min = (type(def) == "table" and tonumber(def.minDis)) or ((type(def) == "table" and tonumber(def.min)) or nil),
+      max = (type(def) == "table" and tonumber(def.maxDis)) or ((type(def) == "table" and tonumber(def.max)) or nil),
+      step = M._extractTuningStep(def),
+    }
+    row.category = M._resolveTuningSnapshotCategory(category, subCategory, name, key)
+    entries[#entries + 1] = row
+  end
+
+  table.sort(entries, function(a, b)
+    local ca = tostring(a.category or "zzz"):lower()
+    local cb = tostring(b.category or "zzz"):lower()
+    if ca ~= cb then
+      return ca < cb
+    end
+    local na = tostring(a.name or ""):lower()
+    local nb = tostring(b.name or ""):lower()
+    if na ~= nb then
+      return na < nb
+    end
+    return tostring(a.name or "") < tostring(b.name or "")
+  end)
+
+  return M._groupTuningSnapshotEntries(entries)
+end
+
+function M._finalizeShockExportRow(row)
+  if type(row) ~= "table" then return row end
+  if type(row.t) == "number" then
+    row.timeS = row.t
+    row.t = nil
+  end
+  return row
+end
+
+function M._findShockLogTimingStart(rawData, rawInterval)
+  if type(rawData) ~= "table" or #rawData < 1 then return 0.0, 0.0 end
+
+  local thresholdMS = (tonumber(M._logTimingStartSpeedMph) or 0.7) / 2.23693629
+  local prevT = 0.0
+  local prevD = 0.0
+  local prevSpeed = 0.0
+
+  for i = 1, #rawData do
+    local row = rawData[i]
+    if type(row) == "table" then
+      local t = tonumber(row.t)
+      if t == nil and type(rawInterval) == "number" and rawInterval > 0 then
+        t = (i - 1) * rawInterval
+      end
+      local d = tonumber(row.distanceM)
+      local speed = tonumber(row.speedMS)
+      if speed ~= nil and speed < 0 then speed = -speed end
+
+      if t ~= nil and d ~= nil and speed ~= nil then
+        if prevSpeed <= thresholdMS and speed >= thresholdMS then
+          local hitT = t
+          local hitD = d
+          local speedSpan = speed - prevSpeed
+          local timeSpan = t - prevT
+          if math.abs(speedSpan) > 1e-9 and math.abs(timeSpan) > 1e-9 then
+            local alpha = (thresholdMS - prevSpeed) / speedSpan
+            if alpha < 0 then alpha = 0 end
+            if alpha > 1 then alpha = 1 end
+            hitT = prevT + (timeSpan * alpha)
+            hitD = prevD + ((d - prevD) * alpha)
+          elseif prevSpeed == thresholdMS then
+            hitT = prevT
+            hitD = prevD
+          end
+          return hitT, hitD
+        end
+
+        prevT = t
+        prevD = d
+        prevSpeed = speed
+      end
+    end
+  end
+
+  return 0.0, 0.0
+end
+
+function M._buildShockLogSplitTimes(rawData, rawInterval)
+  if type(rawData) ~= "table" or #rawData < 2 then return {} end
+
+  local targets = {
+    { key = "60ft", distM = 60.0 * 0.3048 },
+    { key = "330ft", distM = 330.0 * 0.3048 },
+    { key = "1/8 mile", distM = 660.0 * 0.3048 },
+    { key = "1000ft", distM = 1000.0 * 0.3048 },
+    { key = "1/4 mile", distM = 1320.0 * 0.3048 },
+  }
+
+  local startT, startD = M._findShockLogTimingStart(rawData, rawInterval)
+  if type(startT) ~= "number" then startT = 0.0 end
+  if type(startD) ~= "number" then startD = 0.0 end
+
+  local out = {}
+  local targetIndex = 1
+  local prevT = nil
+  local prevD = nil
+
+  for i = 1, #rawData do
+    local row = rawData[i]
+    if type(row) == "table" then
+      local t = tonumber(row.t)
+      if t == nil and type(rawInterval) == "number" and rawInterval > 0 then
+        t = (i - 1) * rawInterval
+      end
+      local d = tonumber(row.distanceM)
+
+      if t ~= nil and d ~= nil then
+        if prevT ~= nil and prevD ~= nil then
+          while targetIndex <= #targets do
+            local target = targets[targetIndex]
+            if not target then break end
+            local targetDist = startD + target.distM
+            if prevD <= targetDist and d >= targetDist then
+              local hitT = t
+              local distSpan = d - prevD
+              local timeSpan = t - prevT
+              if math.abs(distSpan) > 1e-9 and math.abs(timeSpan) > 1e-9 then
+                local alpha = (targetDist - prevD) / distSpan
+                if alpha < 0 then alpha = 0 end
+                if alpha > 1 then alpha = 1 end
+                hitT = prevT + (timeSpan * alpha)
+              elseif prevD == targetDist then
+                hitT = prevT
+              end
+              out[target.key] = math.max(0, hitT - startT)
+              targetIndex = targetIndex + 1
+            else
+              break
+            end
+          end
+          if targetIndex > #targets then break end
+        end
+        prevT = t
+        prevD = d
+      end
+    end
+  end
+
+  return out
+end
+
+function M._buildShockLogExportData(rawData, rawInterval)
+  local rawCount = (type(rawData) == "table") and #rawData or 0
+  local targetHz = tonumber(M._jsonExportTargetHz) or 10.0
+  if targetHz < 1 then targetHz = 1 end
+  local targetInterval = 1.0 / targetHz
+  local rawHz = (type(rawInterval) == "number" and rawInterval > 0) and (1.0 / rawInterval) or nil
+
+  if rawCount <= 1 or rawHz == nil or rawHz <= (targetHz + 1e-9) then
+    local passthrough = {}
+    for i = 1, rawCount do
+      passthrough[#passthrough + 1] = M._finalizeShockExportRow(M._exportMergeRow({}, rawData[i]))
+    end
+    return passthrough
+  end
+
+  local out = {}
+  local bucketIndex = nil
+  local bucketRow = nil
+
+  for i = 1, rawCount do
+    local row = rawData[i]
+    if type(row) == "table" then
+      local t = tonumber(row.t)
+      if t == nil then
+        t = (i - 1) * rawInterval
+      end
+      local idx = math.floor((t / targetInterval) + 1e-9)
+      if bucketIndex == nil or idx ~= bucketIndex then
+        if bucketRow ~= nil then
+          out[#out + 1] = M._finalizeShockExportRow(bucketRow)
+        end
+        bucketIndex = idx
+        bucketRow = M._exportMergeRow({}, row)
+      else
+        bucketRow = M._exportMergeRow(bucketRow, row)
+      end
+    end
+  end
+
+  if bucketRow ~= nil then
+    out[#out + 1] = M._finalizeShockExportRow(bucketRow)
+  end
+  return out
 end
 
 local function resetShockLogRuntime()
@@ -2786,6 +3430,7 @@ local function buildShockLogEntry(tSec, lens, speedMS, packet, distanceM)
     t = tSec,
     speedMS = speedMS,
     distanceM = distanceM,
+    pitchDeg = (type(packet) == "table" and type(packet.pitchDeg) == "number") and packet.pitchDeg or nil,
     frontDeltaIn = frontDeltaM and (frontDeltaM * IN_PER_M) or nil,
     rearDeltaIn = rearDeltaM and (rearDeltaM * IN_PER_M) or nil,
     frontShockVelMS = frontShockVelMS,
@@ -2813,6 +3458,8 @@ local function buildShockLogEntry(tSec, lens, speedMS, packet, distanceM)
 end
 
 LOG_CHANNELS = {
+  { key = "speedMS", field = "speed", enabled = M._logFourShowSpeedPtr, color = ColU32(0.75, 0.82, 0.98, 0.95), label = "Vehicle speed", unit = "speed", minSpan = 5 },
+  { key = "pitchDeg", field = "scalar", enabled = M._logFourShowPitchPtr, color = ColU32(0.98, 0.82, 0.46, 0.95), label = "Pitch angle", unit = "deg", minSpan = 2, plotMin = -10, plotMax = 30 },
   { key = "frontDeltaIn", field = "lenIn", enabled = logShockShowFrontDeltaPtr, color = ColU32(0.35, 0.85, 1.00, 0.95), label = "Front travel", unit = "unitLabel", minSpan = 0.20, shockOnly = true },
   { key = "rearDeltaIn", field = "lenIn", enabled = logShockShowRearDeltaPtr, color = ColU32(1.00, 0.55, 0.30, 0.95), label = "Rear travel", unit = "unitLabel", minSpan = 0.20, shockOnly = true },
   { key = "frontShockVelMS", field = "shockVel", enabled = logShockShowFrontVelPtr, color = ColU32(0.30, 0.95, 0.85, 0.95), label = "Front shock velocity", unit = "velUnit", minSpan = 2.0, shockOnly = true },
@@ -4146,7 +4793,7 @@ local function drawShockLogTab()
               if cfg.field == "g" then decimals = 2 end
               if cfg.field == "shockVel" then decimals = useMetricPtr[0] and 1 or 2 end
               if cfg.unit == "unitLabel" then decimals = useMetricPtr[0] and 1 or 2 end
-              local signed = (cfg.key == "frontDeltaIn" or cfg.key == "rearDeltaIn" or cfg.key == "frontShockVelMS" or cfg.key == "rearShockVelMS")
+              local signed = (cfg.key == "frontDeltaIn" or cfg.key == "rearDeltaIn" or cfg.key == "frontShockVelMS" or cfg.key == "rearShockVelMS" or cfg.key == "pitchDeg")
               local vfmt = string.format(signed and "%%+.%df" or "%%.%df", decimals)
               if unit and unit ~= "" then
                 local valueText = string.format(vfmt, val)
@@ -4177,6 +4824,21 @@ local function drawShockLogTab()
       if not logAutoStartTransbrakePtr[0] then logTransbrakeArmed = false end
     end
     im.Checkbox("Stop logging on brake", logStopOnBrakePtr)
+    im.Checkbox("Stop at distance", M._logStopAtDistancePtr)
+    do
+      local displayVal = useMetricPtr[0] and M._logStopDistanceMPtr[0] or (M._logStopDistanceMPtr[0] * (IN_PER_M / 12.0))
+      local displayPtr = im.FloatPtr(displayVal or 0)
+      local fmt = useMetricPtr[0] and "%.1f" or "%.0f"
+      if im.InputFloat("Stop distance##log_stop_dist", displayPtr, 0, 0, fmt) then
+        local vM = useMetricPtr[0] and displayPtr[0] or (displayPtr[0] / (IN_PER_M / 12.0))
+        if type(vM) ~= "number" then vM = M._logStopDistanceDefaultM end
+        if vM < 1 then vM = 1 end
+        if vM > 5000 then vM = 5000 end
+        M._logStopDistanceMPtr[0] = vM
+      end
+      im.SameLine(0, 6)
+      im.TextUnformatted(useMetricPtr[0] and "m" or "ft")
+    end
 
     im.Separator()
     im.PushStyleColor2(im.Col_Text, secCol)
@@ -4475,6 +5137,8 @@ local function drawShockLogTab()
       {
         title = "General",
         items = {
+          { "Vehicle speed",     M._logFourShowSpeedPtr, 0.75, 0.82, 0.98, 0.95 },
+          { "Pitch angle",       M._logFourShowPitchPtr, 0.98, 0.82, 0.46, 0.95 },
           { "Front wheel speed", logFourShowFWSpeedPtr, 0.45, 0.85, 1.00, 0.95 },
           { "Rear wheel speed",  logFourShowRWSpeedPtr, 1.00, 0.55, 0.65, 0.95 },
           { "Driveshaft RPM",    logFourShowDSSpeedPtr, 0.95, 0.70, 0.30, 0.95 },
@@ -5304,6 +5968,13 @@ function M.onUpdate(dt)
             end
           end
           appendShockSample(row)
+          if M._logStopAtDistancePtr[0] then
+            local stopDistM = tonumber(M._logStopDistanceMPtr[0]) or M._logStopDistanceDefaultM
+            if stopDistM < 1 then stopDistM = 1 end
+            if (SHOCK_LOG.distanceM or 0) >= stopDistM then
+              stopShockLogging()
+            end
+          end
             SHOCK_LOG.sampleIndex = (SHOCK_LOG.sampleIndex or 0) + 1
           end
         end

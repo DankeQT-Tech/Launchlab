@@ -76,6 +76,7 @@ end
 
 local M = {}
 local fourlinkSel = nil
+local tuningSnapshotRuntime = { hash = nil, data = nil }
 
 local NODE_NAMES = {
   "rx2l", "rx2r", "rx1l", "rx1r",
@@ -780,6 +781,14 @@ local function getVehicleBasis()
   up = select(1, norm(up))
 
   return { fwd = fwd, right = right, up = up }
+end
+
+local function getPitchAngleDeg(basis)
+  if not (basis and basis.fwd and type(basis.fwd.z) == "number") then return nil end
+  local z = basis.fwd.z
+  if z > 1 then z = 1 end
+  if z < -1 then z = -1 end
+  return math.deg(math.asin(z))
 end
 
 worldToLocal = function(pWorld, origin, basis)
@@ -1623,6 +1632,197 @@ local function getConverterSlipPct()
   return nil
 end
 
+local function _isScalarTuningValue(v)
+  local tv = type(v)
+  return tv == "number" or tv == "string" or tv == "boolean"
+end
+
+local function _copyTuningVars(tbl)
+  if type(tbl) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(tbl) do
+    if type(k) == "string" and k:sub(1, 1) == "$" and _isScalarTuningValue(v) then
+      out[k] = v
+    end
+  end
+  return next(out) and out or nil
+end
+
+local function _hasTuningVars(tbl)
+  return _copyTuningVars(tbl) ~= nil
+end
+
+local function _findNestedTuningVars(root, path, depth, seen)
+  if type(root) ~= "table" or depth < 0 then return nil, nil end
+  seen = seen or {}
+  if seen[root] then return nil, nil end
+  seen[root] = true
+
+  local copied = _copyTuningVars(root)
+  if copied then return copied, path end
+
+  for k, v in pairs(root) do
+    if type(v) == "table" then
+      local childPath = path .. "." .. tostring(k)
+      local res, resPath = _findNestedTuningVars(v, childPath, depth - 1, seen)
+      if res then return res, resPath end
+    end
+  end
+
+  return nil, nil
+end
+
+local function _getActiveTuningVars()
+  local candidates = {
+    { path = "v.userData.config.vars", tbl = v and v.userData and v.userData.config and v.userData.config.vars },
+    { path = "v.userData.partConfig.vars", tbl = v and v.userData and v.userData.partConfig and v.userData.partConfig.vars },
+    { path = "v.userData.vehicleConfig.vars", tbl = v and v.userData and v.userData.vehicleConfig and v.userData.vehicleConfig.vars },
+    { path = "v.userData.vars", tbl = v and v.userData and v.userData.vars },
+    { path = "v.config.vars", tbl = v and v.config and v.config.vars },
+  }
+
+  for i = 1, #candidates do
+    local c = candidates[i]
+    if _hasTuningVars(c.tbl) then
+      return _copyTuningVars(c.tbl), c.path
+    end
+  end
+
+  if v and type(v.userData) == "table" then
+    return _findNestedTuningVars(v.userData, "v.userData", 4, {})
+  end
+
+  return nil, nil
+end
+
+local function _getVariableDefMap()
+  local src = v and v.data and v.data.variables
+  if type(src) ~= "table" then return {} end
+
+  local out = {}
+
+  if type(src[1]) == "table" then
+    local header = src[1]
+    local idx = {}
+    for i = 1, #header do
+      if type(header[i]) == "string" then
+        idx[header[i]:lower()] = i
+      end
+    end
+    local nameIdx = idx.name
+    if nameIdx then
+      for rowI = 2, #src do
+        local row = src[rowI]
+        if type(row) == "table" then
+          local name = row[nameIdx]
+          if type(name) == "string" and name ~= "" then
+            out[name] = {
+              type = row[idx.type],
+              unit = row[idx.unit],
+              category = row[idx.category],
+              default = row[idx.default],
+              min = row[idx.min],
+              max = row[idx.max],
+              title = row[idx.title],
+              description = row[idx.description],
+            }
+          end
+        end
+      end
+      return out
+    end
+  end
+
+  for k, row in pairs(src) do
+    if type(row) == "table" then
+      local name = row.name or row.varName or k
+      if type(name) == "string" and name ~= "" then
+        out[name] = {
+          type = row.type,
+          unit = row.unit,
+          category = row.category,
+          default = row.default,
+          min = row.min,
+          max = row.max,
+          title = row.title,
+          description = row.description,
+        }
+      end
+    end
+  end
+
+  return out
+end
+
+local function _tuningHash(values)
+  if type(values) ~= "table" then return nil end
+  local keys = {}
+  for k in pairs(values) do
+    keys[#keys + 1] = k
+  end
+  table.sort(keys)
+  local parts = {}
+  for i = 1, #keys do
+    local k = keys[i]
+    local v = values[k]
+    local sv
+    if type(v) == "number" then
+      sv = string.format("%.12g", v)
+    else
+      sv = tostring(v)
+    end
+    parts[#parts + 1] = k .. "=" .. sv
+  end
+  return table.concat(parts, "|")
+end
+
+local function _buildTuningSnapshot(values, source)
+  if type(values) ~= "table" then return nil end
+  local keys = {}
+  for k in pairs(values) do
+    keys[#keys + 1] = k
+  end
+  if #keys == 0 then return nil end
+  table.sort(keys)
+
+  local defs = _getVariableDefMap()
+  local vars = {}
+  local titles = {}
+  local categories = {}
+  for i = 1, #keys do
+    local key = keys[i]
+    local meta = defs[key] or defs[key:gsub("^%$", "")]
+    vars[key] = values[key]
+    if type(meta) == "table" then
+      if type(meta.title) == "string" and meta.title ~= "" then titles[key] = meta.title end
+      if type(meta.category) == "string" and meta.category ~= "" then categories[key] = meta.category end
+    end
+  end
+
+  local out = {
+    capturedAt = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+    source = source or "unknown",
+    vars = vars,
+  }
+  if next(titles) then out.titles = titles end
+  if next(categories) then out.categories = categories end
+  return out
+end
+
+local function getTuningSnapshot(reason)
+  local values, source = _getActiveTuningVars()
+  if type(values) ~= "table" then return nil end
+
+  local hash = _tuningHash(values)
+  if hash ~= tuningSnapshotRuntime.hash or tuningSnapshotRuntime.data == nil or reason == "init" then
+    tuningSnapshotRuntime.hash = hash
+    tuningSnapshotRuntime.data = _buildTuningSnapshot(values, source)
+    return tuningSnapshotRuntime.data
+  end
+
+  return nil
+end
+
 local function getGForces()
   local gx = nil
 
@@ -1852,6 +2052,7 @@ local function reportCollectorError(where, err)
     rearWheelRadiusM = nil,
     frontWheelSpeedMS = nil,
     rearWheelSpeedMS = nil,
+    pitchDeg = nil,
     wheelSpeedSource = nil,
     wheelSpeedDebug = nil,
     boostKPa = nil,
@@ -1900,6 +2101,7 @@ function M.tryCollectNow(reason)
 
       local mc = tryGetMassAndCog()
       local basis = getVehicleBasis()
+      local pitchDeg = getPitchAngleDeg(basis)
       local rearAxW, frontAxW = getAxleCentersFromWheels(basis)
 
       local origin = rearAxW
@@ -1977,6 +2179,7 @@ function M.tryCollectNow(reason)
       local suspBeamPair = getResolvedShockBeamPairs()
       local fourlinkBarBeams = resolve4LinkBarBeamPairs()
       local fourlinkBarPts = getResolved4LinkBarPointsLocal(basis, origin)
+      local tuningSnapshot = getTuningSnapshot(reason)
       local payload = {
         nodes = nodesLocal,
         foundNodes = found,
@@ -1998,6 +2201,7 @@ function M.tryCollectNow(reason)
         rearWheelRadiusM = rearWheelRadiusM,
         frontWheelSpeedMS = frontWheelSpeedMS,
         rearWheelSpeedMS = rearWheelSpeedMS,
+        pitchDeg = pitchDeg,
         wheelSpeedSource = wheelSpeedSource,
         speedMS = getVehicleSpeedMS(),
         driveshaftAngleDeg = driveshaftAngleDeg,
@@ -2022,6 +2226,7 @@ function M.tryCollectNow(reason)
         suspBeamPair = suspBeamPair,
         fourlinkBarBeams = fourlinkBarBeams,
         fourlinkBarPts = fourlinkBarPts,
+        tuningSnapshot = tuningSnapshot,
         transbrake = getTransbrakeValue(),
         transbrakeEngaged = (gbLock == 0),
         gearboxLockCoef = gbLock,
@@ -2051,6 +2256,8 @@ function M.onExtensionLoaded()
   shockBeamRuntime.corners = nil
   barBeamRuntime.vehId = nil
   barBeamRuntime.bars = nil
+  tuningSnapshotRuntime.hash = nil
+  tuningSnapshotRuntime.data = nil
   local mc = tryGetMassAndCog()
   sendToGE("on4linkDataCollected", {
     reason = "collector_loaded",
@@ -2076,6 +2283,7 @@ function M.onExtensionLoaded()
     rearWheelRadiusM = nil,
     frontWheelSpeedMS = nil,
     rearWheelSpeedMS = nil,
+    pitchDeg = nil,
     wheelSpeedSource = nil,
     wheelSpeedDebug = nil,
     boostKPa = nil,
@@ -2088,6 +2296,7 @@ function M.onExtensionLoaded()
     gearIndex = nil,
     converterSlipPct = nil,
     speedMS = getVehicleSpeedMS(),
+    tuningSnapshot = getTuningSnapshot("init") or false,
     transbrake = getTransbrakeValue(),
     transbrakeEngaged = (getGearboxLockCoef() == 0),
     gearboxLockCoef = getGearboxLockCoef(),
