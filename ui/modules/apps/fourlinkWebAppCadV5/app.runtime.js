@@ -2087,7 +2087,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         addP(d.cg0);
         addP(d.dsFrom);
         addP(d.dsTo);
-        if (d.ic && Math.abs(d.ic.y) < wb * 4 && d.ic.z > -rr * 2) addP(d.ic);
+        // Keep auto-fit stable: IC can move far away or jump abruptly, so render it as an overlay only.
         if (gPrimary && gPrimary.Uc && gPrimary.Lc && gPrimary.Ua && gPrimary.La) {
           var mountSpan = Math.max(4, Math.abs(gPrimary.La.z - gPrimary.Ua.z));
           var chassisReach = Math.max(2.5, mountSpan * 0.35);
