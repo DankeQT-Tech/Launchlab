@@ -1693,12 +1693,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var asset = _flObjArmAsset;
           var srcLeftHoleX = (asset.srcLeftHoleX != null ? asset.srcLeftHoleX : (asset.srcHoleOffset || 0));
           var srcRightHoleX = (asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0)));
-          // heightScale from 30mm OD constraint
-          var hsFromOD = Math.max(4.4, asset.bodyOdIn * scale) / asset.srcHeight;
-          // heightScale from arm length: ensure end caps always fit (leave 6px for tube mid)
-          var endConsSrc = asset.srcLeftW + srcRightHoleX - srcLeftHoleX;
-          var hsFromLen = Math.max(1e-6, (seg.len - 6) / endConsSrc);
-          var heightScale = Math.min(hsFromOD, hsFromLen);
+          // Always use 30mm OD — identical diameter for every arm regardless of length
+          var heightScale = Math.max(4.4, asset.bodyOdIn * scale) / asset.srcHeight;
           var bodyPx = heightScale * asset.srcHeight;
           var imageH = (asset.srcTotalHeight || asset.srcHeight) * heightScale;
           var bodyCenterPx = (asset.srcBodyCenterY != null ? asset.srcBodyCenterY : ((asset.srcTotalHeight || asset.srcHeight) * 0.5)) * heightScale;
@@ -1706,7 +1702,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var rightW = asset.srcRightW * heightScale;
           var leftHoleX = srcLeftHoleX * heightScale;
           var rightHoleX = srcRightHoleX * heightScale;
-          var midW = Math.max(1, seg.len + leftHoleX - leftW - rightHoleX);
+          // midW can reach 0 on very short arms (end caps meet); never negative
+          var midW = Math.max(0, seg.len + leftHoleX - leftW - rightHoleX);
           var leftEdge = {
             x: a.x - seg.ux * leftHoleX,
             y: a.y - seg.uy * leftHoleX
