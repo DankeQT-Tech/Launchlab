@@ -1702,8 +1702,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var rightW = asset.srcRightW * heightScale;
           var leftHoleX = srcLeftHoleX * heightScale;
           var rightHoleX = srcRightHoleX * heightScale;
-          // midW can reach 0 on very short arms (end caps meet); never negative
-          var midW = Math.max(0, seg.len + leftHoleX - leftW - rightHoleX);
+          // Allow negative midW so right end-cap hole always lands on point B
+          var midW = seg.len + leftHoleX - leftW - rightHoleX;
           var leftEdge = {
             x: a.x - seg.ux * leftHoleX,
             y: a.y - seg.uy * leftHoleX
