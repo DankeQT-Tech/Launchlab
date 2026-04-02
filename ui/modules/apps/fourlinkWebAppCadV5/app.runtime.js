@@ -1,0 +1,2957 @@
+'use strict';
+
+var _flAssetVersion = Date.now();
+var _flTplUrl = '/ui/modules/apps/fourlinkWebAppCadV5/app.html?v=' + _flAssetVersion;
+var _flLinkArmSvgUrl = '/ui/modules/apps/fourlinkWebAppCadV5/assets/linkarm.svg?v=' + _flAssetVersion;
+var _flObjArmAsset = {
+  leftHref: _flLinkArmSvgUrl + '#linkarm-left',
+  midHref: _flLinkArmSvgUrl + '#linkarm-mid',
+  rightHref: _flLinkArmSvgUrl + '#linkarm-right',
+  srcHeight: 82,
+  srcTotalHeight: 190,
+  srcBodyCenterY: 96,
+  srcLeftW: 311,
+  srcMidW: 713,
+  srcRightW: 312,
+  srcLeftHoleX: 90,
+  srcRightHoleX: 222,
+  bodyOdIn: 30 / 25.4,
+  hasCandyOverlay: false,
+  drawEdgeLines: false
+};
+
+angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$templateCache', function($timeout, $templateCache) {
+
+  return {
+    restrict: 'EA',
+    replace: true,
+    templateUrl: function() { return _flTplUrl; },
+
+    controller: ['$scope', '$element', function($scope, $element) {
+
+      // ─────────────────────────────────────────────
+      // STATE
+      // ─────────────────────────────────────────────
+      $scope.tab       = 'inputs';
+      $scope.useMetric = true;
+
+      $scope.data = {
+        hasData: false,
+        vehicleId: null,
+        antiSquatPct: null, icLengthIn: null, icHeightIn: null,
+        pinionAngleDeg: null, upperLenIn: null, lowerLenIn: null,
+        upperDeg: null, lowerDeg: null, separationIn: null, axleSteerDeg: null,
+        wheelbaseIn: null, massKg: null, frontPct: null, rearPct: null,
+        rearRadiusIn: null, frontRadiusIn: null,
+        Uc: null, Ua: null, Lc: null, La: null,
+        cg0: null, ic: null, dsFrom: null, dsTo: null,
+        sideGeomL: null, sideGeomR: null, side: 'L',
+        speedMS: null, engineRpm: null, gearIndex: null,
+        throttleInput: null, throttleSource: null,
+        boostKPa: null, boostSource: null,
+        shockFL_m: null, shockFR_m: null, shockRL_m: null, shockRR_m: null,
+        rideHeightFrontM: null, rideHeightRearM: null, pitchDeg: null,
+      };
+
+      $scope.logState = {
+        active: false, paused: false, sampleCount: 0, distanceM: 0,
+        transbrakeArmed: false,
+        rows: [], cols: [],
+      };
+      $scope.logOptions = {
+        masterEnabled: true,
+        autoStartOnTransbrake: true,
+        stopOnBrake: true,
+        stopOnMissionRestart: true,
+        stopAtDistance: true,
+        stopDistanceM: 402,
+        stopDistanceDisplay: 402,
+        xAxisMode: 'time'
+      };
+      $scope.logOptionsCardOpen = false;
+      $scope.logAxisMenuOpen = false;
+      $scope.logAxisModes = [
+        { key: 'time',     label: 'Time' },
+        { key: 'speed',    label: 'Speed' },
+        { key: 'rpm',      label: 'RPM' },
+        { key: 'distance', label: 'Distance' }
+      ];
+      $scope.logTimelineMenuOpen = false;
+      $scope.logTimelineMarkers = [
+        { key: '60ft',   label: '60 ft',   distanceM: 18.288,  enabled: true },
+        { key: '330ft',  label: '330 ft',  distanceM: 100.584, enabled: true },
+        { key: '1_8',    label: '1/8',     distanceM: 201.168, enabled: true },
+        { key: '1000ft', label: '1000 ft', distanceM: 304.8,   enabled: true },
+        { key: '1_4',    label: '1/4',     distanceM: 402.336, enabled: true }
+      ];
+
+      $scope.plotChannels = [
+        { key: 'antiSquat', label: 'Anti-Squat', color: 'rgba(245,247,250,0.92)', enabled: true },
+        { key: 'icLen',     label: 'IC Length',  color: '#5ED4C8',                 enabled: true },
+        { key: 'pinion',    label: 'Pinion °',   color: 'rgba(245,224,132,0.80)',  enabled: false },
+        { key: 'pitch',     label: 'Pitch °',    color: 'rgba(192,198,208,0.68)',  enabled: false },
+      ];
+      $scope.logSignals = [
+        { key: 'frontTravel_m',       label: 'Front Travel',      group: 'motion',       color: 'rgba(92,210,255,0.90)',  enabled: false, fmt: 'travelM' },
+        { key: 'rearTravel_m',        label: 'Rear Travel',       group: 'motion',       color: 'rgba(255,208,96,0.88)',  enabled: false, fmt: 'travelM' },
+        { key: 'frontShockVel_mps',   label: 'Front Shock Vel',   group: 'motion',       color: 'rgba(72,242,210,0.88)',  enabled: false, fmt: 'velMps' },
+        { key: 'rearShockVel_mps',    label: 'Rear Shock Vel',    group: 'motion',       color: 'rgba(255,132,92,0.86)',  enabled: false, fmt: 'velMps' },
+        { key: 'rideFront_m',         label: 'Front Ride Height', group: 'motion',       color: 'rgba(124,236,164,0.82)', enabled: false, fmt: 'lenM' },
+        { key: 'rideRear_m',          label: 'Rear Ride Height',  group: 'motion',       color: 'rgba(198,164,255,0.80)', enabled: false, fmt: 'lenM' },
+        { key: 'shockFL_m',           label: 'Front Left',        group: 'shockLengths', color: 'rgba(96,194,255,0.76)',  enabled: false, fmt: 'lenM' },
+        { key: 'shockFR_m',           label: 'Front Right',       group: 'shockLengths', color: 'rgba(116,138,255,0.74)', enabled: false, fmt: 'lenM' },
+        { key: 'shockRL_m',           label: 'Rear Left',         group: 'shockLengths', color: 'rgba(244,247,252,0.74)', enabled: false, fmt: 'lenM' },
+        { key: 'shockRR_m',           label: 'Rear Right',        group: 'shockLengths', color: 'rgba(255,190,92,0.74)',  enabled: false, fmt: 'lenM' },
+        { key: 'antiSquat_pct',       label: 'Anti-Squat',        group: 'geometry',     color: 'rgba(198,255,104,0.88)', enabled: false, fmt: 'pct' },
+        { key: 'icHeight_in',         label: 'IC Height',         group: 'geometry',     color: 'rgba(132,232,255,0.86)', enabled: false, fmt: 'lenIn' },
+        { key: 'upper_deg',           label: 'Upper Bar Angle',   group: 'geometry',     color: 'rgba(224,138,255,0.86)', enabled: false, fmt: 'deg' },
+        { key: 'lower_deg',           label: 'Lower Bar Angle',   group: 'geometry',     color: 'rgba(150,108,255,0.84)', enabled: false, fmt: 'deg' },
+        { key: 'axleSteer_deg',       label: 'Axle Steer',        group: 'geometry',     color: 'rgba(108,248,224,0.84)', enabled: false, fmt: 'deg' },
+        { key: 'pinion_deg',          label: 'Pinion',            group: 'geometry',     color: 'rgba(255,176,84,0.84)',  enabled: false, fmt: 'deg' },
+        { key: 'pitch_deg',           label: 'Pitch',             group: 'geometry',     color: 'rgba(170,186,204,0.78)', enabled: false, fmt: 'deg' },
+        { key: 'speed_mps',           label: 'Vehicle Speed',     group: 'driveline',    color: 'rgba(255,104,124,0.84)', enabled: false, fmt: 'speed' },
+        { key: 'frontWheelSpeed_mps', label: 'Front Wheel Speed', group: 'driveline',    color: 'rgba(82,188,255,0.78)',  enabled: false, fmt: 'speed' },
+        { key: 'rearWheelSpeed_mps',  label: 'Rear Wheel Speed',  group: 'driveline',    color: 'rgba(255,126,182,0.78)', enabled: false, fmt: 'speed' },
+        { key: 'driveshaft_rpm',      label: 'Driveshaft RPM',    group: 'driveline',    color: 'rgba(255,164,72,0.84)',  enabled: false, fmt: 'rpm' },
+        { key: 'throttle_pct',        label: 'Throttle',          group: 'powertrain',   color: 'rgba(120,255,220,0.86)', enabled: false, fmt: 'pct' },
+        { key: 'boost_kpa',           label: 'Boost',             group: 'powertrain',   color: 'rgba(198,118,255,0.82)', enabled: false, fmt: 'boost' },
+        { key: 'engineRpm',           label: 'Engine RPM',        group: 'powertrain',   color: 'rgba(255,102,226,0.82)', enabled: false, fmt: 'rpm' },
+        { key: 'gear',                label: 'Gear',              group: 'powertrain',   color: 'rgba(248,250,254,0.74)', enabled: false, fmt: 'gear' },
+        { key: 'converterSlip_pct',   label: 'Converter Slip',    group: 'powertrain',   color: 'rgba(255,150,104,0.80)', enabled: false, fmt: 'pct' },
+        { key: 'gLong',               label: 'Accel G',           group: 'powertrain',   color: 'rgba(110,255,146,0.82)', enabled: false, fmt: 'g' }
+      ];
+      $scope.logSignalGroups = [
+        { key: 'motion',       label: 'Suspension Motion', detail: 'travel / velocity / ride', signals: [] },
+        { key: 'shockLengths', label: 'Shock Lengths',     detail: 'front / rear / left / right', signals: [] },
+        { key: 'geometry',     label: 'Link Geometry',     detail: 'anti-squat / ic / angles', signals: [] },
+        { key: 'driveline',    label: 'Vehicle & Shaft',   detail: 'speed / wheel / driveshaft', signals: [] },
+        { key: 'powertrain',   label: 'Engine & Slip',     detail: 'throttle / boost / rpm / gear / g', signals: [] }
+      ];
+      $scope.logSignalGroupOpen = {
+        motion: false,
+        shockLengths: false,
+        geometry: false,
+        driveline: false,
+        powertrain: false
+      };
+      (function _linkLogSignalGroups() {
+        var groupIndex = {};
+        var i;
+        for (i = 0; i < $scope.logSignalGroups.length; i++) {
+          $scope.logSignalGroups[i].signals = [];
+          groupIndex[$scope.logSignalGroups[i].key] = $scope.logSignalGroups[i];
+        }
+        for (i = 0; i < $scope.logSignals.length; i++) {
+          var sig = $scope.logSignals[i];
+          if (sig.group && groupIndex[sig.group]) groupIndex[sig.group].signals.push(sig);
+        }
+      })();
+
+      // ─────────────────────────────────────────────
+      // NAV / HELPERS
+      // ─────────────────────────────────────────────
+      $scope.setTab = function(t) { $scope.tab = t; };
+
+      $scope.hasData = function() { return $scope.data && $scope.data.hasData; };
+      $scope.hasNum  = function(v) { return v !== null && v !== undefined && !isNaN(v); };
+      $scope.fmt0    = function(v) { return $scope.hasNum(v) ? parseFloat(v).toFixed(0) : 'n/a'; };
+
+      // ─────────────────────────────────────────────
+      // UNIT FORMATTERS
+      // ─────────────────────────────────────────────
+      var IN_TO_M  = 0.0254;
+      var IN_TO_MM = 25.4;
+      var FT_TO_M = 0.3048;
+      var M_TO_FT = 3.28084;
+      var KG_TO_LBS = 2.20462;
+
+      $scope.fmtLen = function(vIn) {
+        if (!$scope.hasNum(vIn)) return 'n/a';
+        return $scope.useMetric
+          ? (vIn * IN_TO_MM).toFixed(0) + ' mm'
+          : parseFloat(vIn).toFixed(1) + '"';
+      };
+
+      $scope.fmtDeg = function(deg) {
+        if (!$scope.hasNum(deg)) return 'n/a';
+        return parseFloat(deg).toFixed(2) + '\u00b0';
+      };
+
+      $scope.fmtWeight = function() {
+        var d = $scope.data;
+        if (!$scope.hasNum(d.massKg)) return 'n/a';
+        return $scope.useMetric
+          ? parseFloat(d.massKg).toFixed(0) + ' kg'
+          : (d.massKg * KG_TO_LBS).toFixed(0) + ' lbs';
+      };
+
+      $scope.fmtSpeed = function(ms) {
+        if (!$scope.hasNum(ms)) return 'n/a';
+        var abs = Math.abs(ms);
+        return $scope.useMetric
+          ? (abs * 3.6).toFixed(1) + ' km/h'
+          : (abs * 2.23694).toFixed(1) + ' mph';
+      };
+
+      $scope.fmtRideHeight = function(m) {
+        if (!$scope.hasNum(m)) return 'n/a';
+        return $scope.useMetric
+          ? (m * 1000).toFixed(0) + ' mm'
+          : (m / IN_TO_M).toFixed(2) + '"';
+      };
+
+      $scope.fmtBoost = function(kpa) {
+        if (!$scope.hasNum(kpa)) return 'n/a';
+        return $scope.useMetric
+          ? (kpa / 100).toFixed(2) + ' bar'
+          : (kpa / 6.89475729).toFixed(2) + ' psi';
+      };
+
+      // ─────────────────────────────────────────────
+      $scope.fmtDistance = function(m) {
+        if (!$scope.hasNum(m)) return 'n/a';
+        return $scope.useMetric
+          ? parseFloat(m).toFixed(1) + ' m'
+          : (m * M_TO_FT).toFixed(1) + ' ft';
+      };
+      $scope.logStopDistanceUnit = function() {
+        return $scope.useMetric ? 'm' : 'ft';
+      };
+      $scope.syncLogStopDistanceDisplay = function() {
+        var meters = parseFloat($scope.logOptions.stopDistanceM);
+        if (!isFinite(meters)) {
+          $scope.logOptions.stopDistanceDisplay = '';
+          return;
+        }
+        var displayValue = $scope.useMetric ? meters : (meters * M_TO_FT);
+        $scope.logOptions.stopDistanceDisplay = Math.round(displayValue);
+      };
+      $scope.syncLogStopDistanceDisplay();
+      $scope.fmtLogVelocity = function(ms) {
+        if (!$scope.hasNum(ms)) return 'n/a';
+        return $scope.useMetric
+          ? (ms * 1000).toFixed(0) + ' mm/s'
+          : (ms * 39.37007874015748).toFixed(2) + ' in/s';
+      };
+      $scope.logDurationS = function() {
+        var rows = _asArray($scope.logState.rows);
+        if (!rows.length) return 0;
+        return rows[rows.length - 1].t || 0;
+      };
+      $scope.lastLogRow = function() {
+        var rows = _asArray($scope.logState.rows);
+        return rows.length ? rows[rows.length - 1] : null;
+      };
+      $scope.fmtLogSignalValue = function(sig, value) {
+        if (!sig || value === null || value === undefined || value === '') return '—';
+        if (sig.fmt !== 'gear' && isNaN(value)) return '—';
+        switch (sig.fmt) {
+          case 'lenM':  return $scope.fmtRideHeight(value);
+          case 'pct':   return parseFloat(value).toFixed(1) + '%';
+          case 'deg':   return $scope.fmtDeg(value);
+          case 'speed': return $scope.fmtSpeed(value);
+          case 'rpm':   return parseFloat(value).toFixed(0) + ' rpm';
+          case 'gear':  return String(value);
+          default:      return parseFloat(value).toFixed(3);
+        }
+      };
+      $scope.logSignalReadout = function(sig) {
+        var row = $scope.lastLogRow();
+        if (!row || !sig) return '—';
+        return $scope.fmtLogSignalValue(sig, row[sig.key]);
+      };
+
+      $scope.fmtLogSignalValue = function(sig, value) {
+        if (!sig || value === null || value === undefined || value === '') return 'n/a';
+        if (sig.fmt !== 'gear' && isNaN(value)) return 'n/a';
+        switch (sig.fmt) {
+          case 'lenM':    return $scope.fmtRideHeight(value);
+          case 'travelM': return $scope.fmtRideHeight(value);
+          case 'lenIn':   return $scope.fmtLen(value);
+          case 'velMps':  return $scope.fmtLogVelocity(value);
+          case 'pct':     return parseFloat(value).toFixed(1) + '%';
+          case 'deg':     return $scope.fmtDeg(value);
+          case 'speed':   return $scope.fmtSpeed(value);
+          case 'boost':   return $scope.fmtBoost(value);
+          case 'rpm':     return parseFloat(value).toFixed(0) + ' rpm';
+          case 'gear':    return String(value);
+          case 'g':       return parseFloat(value).toFixed(2) + ' g';
+          default:        return parseFloat(value).toFixed(3);
+        }
+      };
+      $scope.logSignalReadout = function(sig) {
+        var row = $scope.lastLogRow();
+        if (!row || !sig) return 'n/a';
+        return $scope.fmtLogSignalValue(sig, row[sig.key]);
+      };
+      $scope.logAxisDisplayName = function() {
+        var mode = $scope.logOptions.xAxisMode || 'time';
+        if (mode === 'speed') return 'Speed axis';
+        if (mode === 'rpm') return 'RPM axis';
+        if (mode === 'distance') return 'Distance axis';
+        return 'Time axis';
+      };
+      $scope.logAxisLabel = function() {
+        var mode = $scope.logOptions.xAxisMode || 'time';
+        for (var i = 0; i < $scope.logAxisModes.length; i++) {
+          if ($scope.logAxisModes[i].key === mode) return $scope.logAxisModes[i].label;
+        }
+        return 'Time';
+      };
+      $scope.logTimelineEnabledCount = function() {
+        return _asArray($scope.logTimelineMarkers).filter(function(marker) {
+          return !!(marker && marker.enabled);
+        }).length;
+      };
+      $scope.logTimelineLabel = function() {
+        var markers = _asArray($scope.logTimelineMarkers);
+        var enabled = $scope.logTimelineEnabledCount();
+        if (!markers.length || enabled <= 0) return 'Off';
+        if (enabled >= markers.length) return 'All';
+        if (enabled === 1) {
+          for (var i = 0; i < markers.length; i++) {
+            if (markers[i] && markers[i].enabled) return markers[i].label;
+          }
+        }
+        return enabled + ' On';
+      };
+      $scope.logOptionsSummary = function() {
+        var parts = [];
+        if ($scope.logOptions.autoStartOnTransbrake) parts.push('TB');
+        if ($scope.logOptions.stopOnBrake) parts.push('Brake');
+        if ($scope.logOptions.stopOnMissionRestart) parts.push('Restart');
+        if ($scope.logOptions.stopAtDistance) parts.push('Distance');
+        if (!parts.length) return 'All off';
+        return parts.join(' / ');
+      };
+      $scope.logStatusLabel = function() {
+        if ($scope.logState.active) return $scope.logState.paused ? 'Paused' : 'REC';
+        if ($scope.logOptions.autoStartOnTransbrake && $scope.logState.transbrakeArmed) return 'Armed';
+        return 'Ready';
+      };
+      $scope.logBadgeLabel = function() {
+        if ($scope.logState.active) return $scope.logState.paused ? 'PAUSED' : 'REC';
+        if ($scope.logOptions.autoStartOnTransbrake && $scope.logState.transbrakeArmed) return 'ARMED';
+        return 'READY';
+      };
+      $scope.logStatusClass = function() {
+        if ($scope.logState.active) return $scope.logState.paused ? 'fl-status-chip--paused' : 'fl-status-chip--rec';
+        if ($scope.logOptions.autoStartOnTransbrake && $scope.logState.transbrakeArmed) return 'fl-status-chip--armed';
+        return 'fl-status-chip--ready';
+      };
+      $scope.logStatusDotClass = function() {
+        if ($scope.logState.active) return $scope.logState.paused ? 'fl-status-chip-dot--paused' : 'fl-status-chip-dot--rec';
+        if ($scope.logOptions.autoStartOnTransbrake && $scope.logState.transbrakeArmed) return 'fl-status-chip-dot--armed';
+        return 'fl-status-chip-dot--ready';
+      };
+      $scope.logStatusLine = function() {
+        if ($scope.logState.active) {
+          return 'Distance ' + $scope.fmtDistance($scope.logState.distanceM);
+        }
+        if ($scope.logOptions.autoStartOnTransbrake) {
+          return 'Waiting for transbrake release';
+        }
+        return 'Ready for manual start';
+      };
+
+      // ACTIONS  (all route to the independent fourlinkWebApp GE extension)
+      // ─────────────────────────────────────────────
+      $scope.toggleUnit = function() {
+        $scope.useMetric = !$scope.useMetric;
+        $scope.syncLogStopDistanceDisplay();
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'
+        );
+      };
+
+      $scope.doRefresh   = function() { bngApi.engineLua('extensions.fourlinkWebApp.refresh()'); };
+      $scope.doReset     = function() { bngApi.engineLua('extensions.fourlinkWebApp.reset()'); };
+      $scope.doReloadLua = function() {
+        if (window._fourlinkDevReloadAll) return window._fourlinkDevReloadAll();
+        bngApi.engineLua('if extensions and extensions.reload then extensions.reload("fourlinkWebApp") elseif extensions and extensions.load then extensions.load("fourlinkWebApp") end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.refresh then extensions.fourlinkWebApp.refresh() end if type(reloadUI) == "function" then reloadUI() end');
+      };
+
+      function _asArray(value) {
+        return Array.isArray(value) ? value : [];
+      }
+
+      function _commitScope(mutator) {
+        if ($scope.$$destroyed) return;
+        $scope.$evalAsync(mutator);
+      }
+
+      window._fourlinkCadInvoke = function(fnName, arg) {
+        try {
+          if ($scope.$$destroyed || typeof $scope[fnName] !== 'function') return false;
+          $scope.$evalAsync(function() {
+            if (arg !== undefined) $scope[fnName](arg);
+            else $scope[fnName]();
+          });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+
+      window._fourlinkCadPointer = function(evt, fnName, arg) {
+        try {
+          if (evt) {
+            if (typeof evt.preventDefault === 'function') evt.preventDefault();
+            if (typeof evt.stopPropagation === 'function') evt.stopPropagation();
+            if (typeof evt.stopImmediatePropagation === 'function') evt.stopImmediatePropagation();
+          }
+        } catch (e) {}
+        return window._fourlinkCadInvoke ? window._fourlinkCadInvoke(fnName, arg) : false;
+      };
+
+      window._fourlinkCadPointerAttr = function(evt, el, fnName, attrName) {
+        var arg;
+        try {
+          arg = el && typeof el.getAttribute === 'function' ? el.getAttribute(attrName) : undefined;
+        } catch (e) {
+          arg = undefined;
+        }
+        return window._fourlinkCadPointer ? window._fourlinkCadPointer(evt, fnName, arg) : false;
+      };
+
+      function _luaBool(method, value) {
+        bngApi.engineLua('extensions.fourlinkWebApp.' + method + '(' + (value ? 'true' : 'false') + ')');
+      }
+
+      $scope.startLog = function() {
+        $scope.logState.sampleCount = 0;
+        $scope.logState.distanceM = 0;
+        $scope.logState.rows = [];
+        $scope.logState.cols = [];
+        _resetLogView();
+        bngApi.engineLua('extensions.fourlinkWebApp.startLog()');
+      };
+      $scope.stopLog  = function() { bngApi.engineLua('extensions.fourlinkWebApp.stopLog()'); };
+      $scope.pauseLog = function() { bngApi.engineLua('extensions.fourlinkWebApp.pauseLog()'); };
+      $scope.resumeLog = function() { bngApi.engineLua('extensions.fourlinkWebApp.resumeLog()'); };
+      $scope.clearLog = function() {
+        bngApi.engineLua('extensions.fourlinkWebApp.clearLog()');
+        $scope.logState.sampleCount = 0;
+        $scope.logState.distanceM = 0;
+        $scope.logState.rows = [];
+        $scope.logState.cols = [];
+        _resetLogView();
+      };
+      $scope.toggleLogMaster = function() {
+        $scope.logOptions.masterEnabled = !$scope.logOptions.masterEnabled;
+        _luaBool('setLogMaster', $scope.logOptions.masterEnabled);
+      };
+      $scope.toggleLogAutoStart = function() {
+        $scope.logOptions.autoStartOnTransbrake = !$scope.logOptions.autoStartOnTransbrake;
+        _luaBool('setLogAutoStartOnTransbrake', $scope.logOptions.autoStartOnTransbrake);
+      };
+      $scope.toggleLogStopOnBrake = function() {
+        $scope.logOptions.stopOnBrake = !$scope.logOptions.stopOnBrake;
+        _luaBool('setLogStopOnBrake', $scope.logOptions.stopOnBrake);
+      };
+      $scope.toggleLogStopOnMissionRestart = function() {
+        $scope.logOptions.stopOnMissionRestart = !$scope.logOptions.stopOnMissionRestart;
+        _luaBool('setLogStopOnMissionRestart', $scope.logOptions.stopOnMissionRestart);
+      };
+      $scope.toggleLogStopAtDistance = function() {
+        $scope.logOptions.stopAtDistance = !$scope.logOptions.stopAtDistance;
+        _luaBool('setLogStopAtDistance', $scope.logOptions.stopAtDistance);
+      };
+      $scope.toggleLogOptionsCard = function() {
+        $scope.logOptionsCardOpen = !$scope.logOptionsCardOpen;
+        if (!$scope.logOptionsCardOpen) {
+          $scope.logAxisMenuOpen = false;
+          $scope.logTimelineMenuOpen = false;
+        }
+      };
+      $scope.toggleLogAxisMenu = function() {
+        $scope.logOptionsCardOpen = true;
+        $scope.logTimelineMenuOpen = false;
+        $scope.logAxisMenuOpen = !$scope.logAxisMenuOpen;
+      };
+      $scope.toggleLogTimelineMenu = function() {
+        $scope.logOptionsCardOpen = true;
+        $scope.logAxisMenuOpen = false;
+        $scope.logTimelineMenuOpen = !$scope.logTimelineMenuOpen;
+      };
+      $scope.commitLogStopDistance = function() {
+        var displayValue = parseFloat($scope.logOptions.stopDistanceDisplay);
+        if (isNaN(displayValue)) displayValue = $scope.useMetric ? 402 : Math.round(402 * M_TO_FT);
+        var meters = $scope.useMetric ? displayValue : (displayValue / M_TO_FT);
+        if (meters < 1) meters = 1;
+        if (meters > 5000) meters = 5000;
+        $scope.logOptions.stopDistanceM = meters;
+        $scope.syncLogStopDistanceDisplay();
+        bngApi.engineLua('extensions.fourlinkWebApp.setLogStopDistanceM(' + meters + ')');
+      };
+      $scope.setLogAxisMode = function(mode) {
+        $scope.logOptions.xAxisMode = mode;
+        $scope.logAxisMenuOpen = false;
+        _resetLogView();
+      };
+      $scope.toggleLogTimelineMarker = function(key) {
+        var markers = _asArray($scope.logTimelineMarkers);
+        for (var i = 0; i < markers.length; i++) {
+          if (markers[i] && markers[i].key === key) {
+            markers[i].enabled = !markers[i].enabled;
+            break;
+          }
+        }
+      };
+      $scope.toggleLogChannelByKey = function(key) {
+        var i;
+        for (i = 0; i < $scope.logSignals.length; i++) {
+          if ($scope.logSignals[i].key === key) {
+            $scope.toggleChannel($scope.logSignals[i]);
+            break;
+          }
+        }
+      };
+      $scope.toggleLogSignalGroup = function(groupKey) {
+        $scope.logSignalGroupOpen[groupKey] = !$scope.logSignalGroupOpen[groupKey];
+      };
+      $scope.isLogSignalGroupOpen = function(groupKey) {
+        return !!$scope.logSignalGroupOpen[groupKey];
+      };
+      $scope.logSignalGroupActiveCount = function(groupKey) {
+        var i;
+        for (i = 0; i < $scope.logSignalGroups.length; i++) {
+          if ($scope.logSignalGroups[i].key !== groupKey) continue;
+          return $scope.logSignalGroups[i].signals.filter(function(sig) { return !!sig.enabled; }).length;
+        }
+        return 0;
+      };
+      $scope.logSignalGroupCountLabel = function(group) {
+        if (!group || !group.signals) return '0';
+        var active = $scope.logSignalGroupActiveCount(group.key);
+        return active + '/' + group.signals.length;
+      };
+
+      $scope.recentLogRows = function() {
+        var rows = _asArray($scope.logState.rows);
+        return rows.length > 80 ? rows.slice(rows.length - 80) : rows;
+      };
+
+      $scope.exportCsv = function() {
+        var rows = _asArray($scope.logState.rows);
+        var cols = _asArray($scope.logState.cols);
+        if (!rows.length || !cols.length) return;
+        var header = ['t'].concat(cols).join(',');
+        var lines  = rows.map(function(r) {
+          return [r.t].concat(cols.map(function(c) {
+            return r[c] !== undefined ? r[c] : '';
+          })).join(',');
+        });
+        var csv  = header + '\n' + lines.join('\n');
+        var blob = new Blob([csv], { type: 'text/csv' });
+        var a    = document.createElement('a');
+        a.href   = URL.createObjectURL(blob);
+        a.download = '4link_data_log_' + Date.now() + '.csv';
+        a.click();
+      };
+
+      $scope.copyDebug = function() {
+        var el = document.getElementById('fl-debug-pre');
+        if (el) { window.getSelection().selectAllChildren(el); }
+      };
+
+      $scope.toggleChannel = function(ch) { ch.enabled = !ch.enabled; };
+
+      // ─────────────────────────────────────────────
+      // GUIHOOKS — receive data from fourlinkWebApp.lua
+      // ─────────────────────────────────────────────
+      var unListenData = $scope.$on('FourLinkUpdate', function(event, d) {
+        if (!d) return;
+        _commitScope(function() { $scope.data = d; });
+      });
+
+      var unListenLog = $scope.$on('FourLinkLogUpdate', function(event, d) {
+        if (!d) return;
+        _commitScope(function() {
+          var rows = _asArray($scope.logState.rows);
+          if ((d.sampleCount || 0) === 0 && !d.row) rows = [];
+          $scope.logState.active      = !!d.active;
+          $scope.logState.paused      = !!d.paused;
+          $scope.logState.transbrakeArmed = !!d.transbrakeArmed;
+          $scope.logState.sampleCount = d.sampleCount || 0;
+          $scope.logState.distanceM   = d.distanceM   || 0;
+          $scope.logState.cols        = _asArray(d.cols);
+            if (d.settings) {
+              if (d.settings.masterEnabled !== undefined) $scope.logOptions.masterEnabled = !!d.settings.masterEnabled;
+              if (d.settings.autoStartOnTransbrake !== undefined) $scope.logOptions.autoStartOnTransbrake = !!d.settings.autoStartOnTransbrake;
+              if (d.settings.stopOnBrake !== undefined) $scope.logOptions.stopOnBrake = !!d.settings.stopOnBrake;
+              if (d.settings.stopOnMissionRestart !== undefined) $scope.logOptions.stopOnMissionRestart = !!d.settings.stopOnMissionRestart;
+              if (d.settings.stopAtDistance !== undefined) $scope.logOptions.stopAtDistance = !!d.settings.stopAtDistance;
+              if (d.settings.stopDistanceM !== undefined && d.settings.stopDistanceM !== null && !isNaN(d.settings.stopDistanceM)) {
+                $scope.logOptions.stopDistanceM = parseFloat(d.settings.stopDistanceM);
+                $scope.syncLogStopDistanceDisplay();
+              }
+          }
+          if (d.row) {
+            rows.push(d.row);
+            if (rows.length > 600) rows.shift();
+          }
+          $scope.logState.rows = rows;
+        });
+      });
+
+      $scope.$on('$destroy', function() {
+        unListenData();
+        unListenLog();
+        if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
+        if (_geomView.detach) _geomView.detach();
+        if (_logPlotView.detach) _logPlotView.detach();
+        _geomObs && _geomObs.disconnect();
+        _logObs && _logObs.disconnect();
+      });
+
+      // ─────────────────────────────────────────────
+      // CANVAS — setup & draw loop
+      // ─────────────────────────────────────────────
+      var _geomCanvas = null;
+      var _logCanvas  = null;
+      var _rafId      = null;
+      var _geomObs    = null;
+      var _logObs     = null;
+      var _geomView = {
+        zoom: 1,
+        panY: 0,
+        panZ: 0,
+        dragging: false,
+        dragPointerId: null,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragStartPanY: 0,
+        dragStartPanZ: 0,
+        dragScale: 1,
+        info: null,
+        detach: null
+      };
+      var _logPlotView = {
+        zoom: 1,
+        offset: 0,
+        dragging: false,
+        dragPointerId: null,
+        dragStartX: 0,
+        dragStartViewMin: 0,
+        dragRange: 1,
+        hoverX: 0,
+        hoverY: 0,
+        hoverInside: false,
+        info: null,
+        detach: null
+      };
+      function _clamp(v, mn, mx) {
+        return Math.max(mn, Math.min(mx, v));
+      }
+
+      function _setGeomCanvasCursor(canvas) {
+        if (!canvas || !canvas.style) return;
+        canvas.style.cursor = _geomView.dragging ? 'grabbing' : 'grab';
+      }
+
+      function _resetGeomView() {
+        _geomView.zoom = 1;
+        _geomView.panY = 0;
+        _geomView.panZ = 0;
+        _geomView.dragging = false;
+        _geomView.dragPointerId = null;
+        _geomView.dragStartX = 0;
+        _geomView.dragStartY = 0;
+        _geomView.dragStartPanY = 0;
+        _geomView.dragStartPanZ = 0;
+        _geomView.dragScale = 1;
+        _geomView.info = null;
+        _setGeomCanvasCursor(_geomCanvas);
+      }
+
+      function _setLogCanvasCursor(canvas) {
+        if (!canvas || !canvas.style) return;
+        canvas.style.cursor = _logPlotView.dragging ? 'grabbing' : 'crosshair';
+      }
+
+      function _resetLogView() {
+        _logPlotView.zoom = 1;
+        _logPlotView.offset = 0;
+        _logPlotView.dragging = false;
+        _logPlotView.dragPointerId = null;
+        _logPlotView.dragStartX = 0;
+        _logPlotView.dragStartViewMin = 0;
+        _logPlotView.dragRange = 1;
+        _logPlotView.hoverX = 0;
+        _logPlotView.hoverY = 0;
+        _logPlotView.hoverInside = false;
+        _logPlotView.info = null;
+        _setLogCanvasCursor(_logCanvas);
+      }
+
+      function _getCanvasPointerPos(canvas, evt) {
+        var rect = canvas.getBoundingClientRect();
+        return {
+          x: evt.clientX - rect.left,
+          y: evt.clientY - rect.top
+        };
+      }
+
+      function _geoScreenToWorld(pos) {
+        var info = _geomView.info;
+        if (!info || !pos) return null;
+        return {
+          y: info.centerY + (pos.x - info.width * 0.5) / Math.max(1e-9, info.scale),
+          z: info.centerZ - (pos.y - info.height * 0.5) / Math.max(1e-9, info.scale)
+        };
+      }
+
+      function _attachGeometryInteractions(canvas) {
+        if (!canvas) return;
+        if (_geomView.detach) _geomView.detach();
+        if (canvas.style) canvas.style.touchAction = 'none';
+
+        function stopDrag(evt) {
+          if (!_geomView.dragging) return;
+          if (evt && _geomView.dragPointerId !== null && evt.pointerId !== undefined && evt.pointerId !== _geomView.dragPointerId) return;
+          _geomView.dragging = false;
+          _geomView.dragPointerId = null;
+          if (evt && canvas.releasePointerCapture && evt.pointerId !== undefined) {
+            try { canvas.releasePointerCapture(evt.pointerId); } catch (e) {}
+          }
+          _setGeomCanvasCursor(canvas);
+        }
+
+        function onPointerDown(evt) {
+          if (evt.button !== undefined && evt.button !== 0) return;
+          if (!$scope || $scope.tab !== 'inputs' || !_geomView.info) return;
+          var pos = _getCanvasPointerPos(canvas, evt);
+          _geomView.dragging = true;
+          _geomView.dragPointerId = evt.pointerId !== undefined ? evt.pointerId : null;
+          _geomView.dragStartX = pos.x;
+          _geomView.dragStartY = pos.y;
+          _geomView.dragStartPanY = _geomView.panY || 0;
+          _geomView.dragStartPanZ = _geomView.panZ || 0;
+          _geomView.dragScale = Math.max(1e-9, _geomView.info.scale || 1);
+          if (canvas.setPointerCapture && evt.pointerId !== undefined) {
+            try { canvas.setPointerCapture(evt.pointerId); } catch (e) {}
+          }
+          _setGeomCanvasCursor(canvas);
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        function onPointerMove(evt) {
+          if (!_geomView.dragging || !$scope || $scope.tab !== 'inputs') return;
+          var pos = _getCanvasPointerPos(canvas, evt);
+          var dx = pos.x - _geomView.dragStartX;
+          var dy = pos.y - _geomView.dragStartY;
+          _geomView.panY = _geomView.dragStartPanY - dx / Math.max(1e-9, _geomView.dragScale);
+          _geomView.panZ = _geomView.dragStartPanZ + dy / Math.max(1e-9, _geomView.dragScale);
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        function onWheel(evt) {
+          if (!$scope || $scope.tab !== 'inputs') return;
+          var info = _geomView.info;
+          if (!info) return;
+
+          var pos = _getCanvasPointerPos(canvas, evt);
+          var anchorWorld = _geoScreenToWorld(pos);
+          if (!anchorWorld) return;
+
+          var oldZoom = _clamp(_geomView.zoom || 1, 1, 40);
+          var zoomFactor = evt.deltaY < 0 ? 1.14 : (1 / 1.14);
+          var newZoom = _clamp(oldZoom * zoomFactor, 1, 40);
+          if (Math.abs(newZoom - oldZoom) < 1e-6) return;
+
+          var newScale = Math.max(1e-9, info.baseScale * newZoom);
+          var newCenterY = anchorWorld.y - (pos.x - info.width * 0.5) / newScale;
+          var newCenterZ = anchorWorld.z + (pos.y - info.height * 0.5) / newScale;
+
+          _geomView.zoom = newZoom;
+          _geomView.panY = newCenterY - info.baseCenterY;
+          _geomView.panZ = newCenterZ - info.baseCenterZ;
+
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        function onDoubleClick(evt) {
+          if (!$scope || $scope.tab !== 'inputs') return;
+          _resetGeomView();
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        canvas.addEventListener('pointerdown', onPointerDown);
+        canvas.addEventListener('pointermove', onPointerMove);
+        canvas.addEventListener('pointerup', stopDrag);
+        canvas.addEventListener('pointercancel', stopDrag);
+        canvas.addEventListener('wheel', onWheel, { passive: false });
+        canvas.addEventListener('dblclick', onDoubleClick);
+        window.addEventListener('pointerup', stopDrag);
+
+        _setGeomCanvasCursor(canvas);
+        _geomView.detach = function() {
+          canvas.removeEventListener('pointerdown', onPointerDown);
+          canvas.removeEventListener('pointermove', onPointerMove);
+          canvas.removeEventListener('pointerup', stopDrag);
+          canvas.removeEventListener('pointercancel', stopDrag);
+          canvas.removeEventListener('wheel', onWheel);
+          canvas.removeEventListener('dblclick', onDoubleClick);
+          window.removeEventListener('pointerup', stopDrag);
+          _geomView.detach = null;
+        };
+      }
+
+      function _attachLogPlotInteractions(canvas) {
+        if (!canvas) return;
+        if (_logPlotView.detach) _logPlotView.detach();
+
+        function infoHit(pos) {
+          var info = _logPlotView.info;
+          if (!info) return false;
+          return pos.x >= info.plotLeft && pos.x <= info.plotRight &&
+                 pos.y >= info.plotTop  && pos.y <= info.plotBottom;
+        }
+
+        function stopDrag(evt) {
+          if (!_logPlotView.dragging) return;
+          if (evt && _logPlotView.dragPointerId !== null && evt.pointerId !== undefined && evt.pointerId !== _logPlotView.dragPointerId) return;
+          _logPlotView.dragging = false;
+          _logPlotView.dragPointerId = null;
+          if (evt && canvas.releasePointerCapture && evt.pointerId !== undefined) {
+            try { canvas.releasePointerCapture(evt.pointerId); } catch (e) {}
+          }
+          _setLogCanvasCursor(canvas);
+        }
+
+        function onPointerDown(evt) {
+          if (evt.button !== undefined && evt.button !== 0) return;
+          var pos = _getCanvasPointerPos(canvas, evt);
+          _logPlotView.hoverX = pos.x;
+          _logPlotView.hoverY = pos.y;
+          _logPlotView.hoverInside = infoHit(pos);
+          if (!_logPlotView.hoverInside || !_logPlotView.info) return;
+
+          _logPlotView.dragging = true;
+          _logPlotView.dragPointerId = evt.pointerId !== undefined ? evt.pointerId : null;
+          _logPlotView.dragStartX = pos.x;
+          _logPlotView.dragStartViewMin = _logPlotView.info.viewMin;
+          _logPlotView.dragRange = _logPlotView.info.viewRange;
+          if (canvas.setPointerCapture && evt.pointerId !== undefined) {
+            try { canvas.setPointerCapture(evt.pointerId); } catch (e) {}
+          }
+          _setLogCanvasCursor(canvas);
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        function onPointerMove(evt) {
+          var pos = _getCanvasPointerPos(canvas, evt);
+          _logPlotView.hoverX = pos.x;
+          _logPlotView.hoverY = pos.y;
+          _logPlotView.hoverInside = infoHit(pos);
+
+          if (_logPlotView.dragging && _logPlotView.info) {
+            var info = _logPlotView.info;
+            var fullRange = Math.max(1e-9, info.fullMax - info.fullMin);
+            var viewRange = Math.max(1e-9, Math.min(_logPlotView.dragRange || info.viewRange, fullRange));
+            var maxLeft = Math.max(0, fullRange - viewRange);
+            var dx = pos.x - _logPlotView.dragStartX;
+            var newViewMin = _logPlotView.dragStartViewMin - (dx / Math.max(1, info.plotWidth)) * viewRange;
+            _logPlotView.offset = maxLeft <= 1e-9 ? 0 : _clamp((newViewMin - info.fullMin) / maxLeft, 0, 1);
+            evt.preventDefault();
+            evt.stopPropagation();
+          }
+
+          _setLogCanvasCursor(canvas);
+        }
+
+        function onPointerLeave() {
+          if (_logPlotView.dragging) return;
+          _logPlotView.hoverInside = false;
+          _setLogCanvasCursor(canvas);
+        }
+
+        function onWheel(evt) {
+          var info = _logPlotView.info;
+          if (!info) return;
+          var pos = _getCanvasPointerPos(canvas, evt);
+          if (!infoHit(pos)) return;
+
+          var fullRange = Math.max(1e-9, info.fullMax - info.fullMin);
+          var oldZoom = _clamp(_logPlotView.zoom || 1, 1, 120);
+          var zoomFactor = evt.deltaY < 0 ? 1.16 : (1 / 1.16);
+          var newZoom = _clamp(oldZoom * zoomFactor, 1, 120);
+          if (Math.abs(newZoom - oldZoom) < 1e-6) return;
+
+          var anchorNorm = _clamp((pos.x - info.plotLeft) / Math.max(1, info.plotWidth), 0, 1);
+          var anchorValue = info.viewMin + anchorNorm * info.viewRange;
+          var newViewRange = Math.max(fullRange / newZoom, fullRange / 120);
+          var maxLeft = Math.max(0, fullRange - newViewRange);
+          var newViewMin = anchorValue - anchorNorm * newViewRange;
+
+          _logPlotView.zoom = newZoom;
+          _logPlotView.offset = maxLeft <= 1e-9 ? 0 : _clamp((newViewMin - info.fullMin) / maxLeft, 0, 1);
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        function onDoubleClick(evt) {
+          var pos = _getCanvasPointerPos(canvas, evt);
+          if (!infoHit(pos)) return;
+          _resetLogView();
+          evt.preventDefault();
+          evt.stopPropagation();
+        }
+
+        canvas.addEventListener('pointerdown', onPointerDown);
+        canvas.addEventListener('pointermove', onPointerMove);
+        canvas.addEventListener('pointerleave', onPointerLeave);
+        canvas.addEventListener('pointerup', stopDrag);
+        canvas.addEventListener('pointercancel', stopDrag);
+        canvas.addEventListener('wheel', onWheel, { passive: false });
+        canvas.addEventListener('dblclick', onDoubleClick);
+        window.addEventListener('pointerup', stopDrag);
+
+        _setLogCanvasCursor(canvas);
+        _logPlotView.detach = function() {
+          canvas.removeEventListener('pointerdown', onPointerDown);
+          canvas.removeEventListener('pointermove', onPointerMove);
+          canvas.removeEventListener('pointerleave', onPointerLeave);
+          canvas.removeEventListener('pointerup', stopDrag);
+          canvas.removeEventListener('pointercancel', stopDrag);
+          canvas.removeEventListener('wheel', onWheel);
+          canvas.removeEventListener('dblclick', onDoubleClick);
+          window.removeEventListener('pointerup', stopDrag);
+          _logPlotView.detach = null;
+        };
+      }
+
+      function _makeResizeObs(canvas) {
+        function _resize() {
+          var dpr  = window.devicePixelRatio || 1;
+          var logW = canvas.clientWidth  || 1;
+          var logH = canvas.clientHeight || 1;
+          canvas._dpr  = dpr;
+          canvas._logW = logW;
+          canvas._logH = logH;
+          if (canvas && canvas.tagName && canvas.tagName.toLowerCase() === 'canvas') {
+            canvas.width  = Math.round(logW * dpr);
+            canvas.height = Math.round(logH * dpr);
+          } else if (canvas && canvas.setAttribute) {
+            canvas.setAttribute('viewBox', '0 0 ' + logW + ' ' + logH);
+          }
+        }
+        var obs = new ResizeObserver(_resize);
+        obs.observe(canvas);
+        _resize();
+        return obs;
+      }
+
+      function _initCanvases() {
+        _geomCanvas = document.getElementById('fl-geometry-canvas');
+        _logCanvas  = document.getElementById('fl-log-canvas');
+        if (_geomCanvas) {
+          _geomObs = _makeResizeObs(_geomCanvas);
+          _attachGeometryInteractions(_geomCanvas);
+          _setGeomCanvasCursor(_geomCanvas);
+        }
+        if (_logCanvas) {
+          _logObs = _makeResizeObs(_logCanvas);
+          _attachLogPlotInteractions(_logCanvas);
+          _setLogCanvasCursor(_logCanvas);
+        }
+        _startLoop();
+      }
+
+      function _startLoop() {
+        if (_rafId) cancelAnimationFrame(_rafId);
+        function loop() {
+          if (_geomCanvas && $scope.tab === 'inputs') _drawGeometry(_geomCanvas);
+          if (_logCanvas && $scope.tab === 'logging') _drawLoggedSignalsPlot(_logCanvas);
+          _rafId = requestAnimationFrame(loop);
+        }
+        _rafId = requestAnimationFrame(loop);
+      }
+
+      $timeout(_initCanvases, 120);
+      $timeout(function() {
+        bngApi.engineLua('if extensions and extensions.reload then extensions.reload("fourlinkWebApp") elseif extensions and extensions.load then extensions.load("fourlinkWebApp") end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.refresh then extensions.fourlinkWebApp.refresh() end');
+      }, 0);
+
+      // ─────────────────────────────────────────────
+      // GEOMETRY CANVAS
+      // ─────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────
+      // How a 4-link rear suspension works (side-view, Y-Z plane):
+      //
+      //  Front of car →                        ← Rear axle (Y=0)
+      //
+      //    Uc ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━● Ua   (upper bar, white)
+      //                                           |   axle housing
+      //    Lc ■━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━■ La   (lower bar, lime)
+      //
+      //  Lines through the bars intersect at the Instant Center (IC).
+      //  The anti-squat % = height of AS-line at CoG X / CoG height * 100.
+      //  100% reference line: rear contact patch → CoG height at front axle.
+      // ─────────────────────────────────────────────────────────
+      function _cssVar(name, fallback) {
+        var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        return v || fallback;
+      }
+
+      var _geoSvgUidCounter = 0;
+
+      function _svgNum(value) {
+        var n = parseFloat(value);
+        if (!isFinite(n)) return '0';
+        return String(Math.round(n * 100) / 100);
+      }
+
+      function _svgTextWidth(text, fontSize, padX) {
+        return Math.ceil(String(text || '').length * fontSize * 0.58 + (padX || 0) * 2);
+      }
+
+      function _ensureGeoSvgUid(svg) {
+        if (!svg._flGeoUid) svg._flGeoUid = 'fl-geo-' + (++_geoSvgUidCounter);
+        return svg._flGeoUid;
+      }
+
+      var _SVG_NS = 'http://www.w3.org/2000/svg';
+
+      function _svgCreate(tagName) {
+        return document.createElementNS(_SVG_NS, tagName);
+      }
+
+      function _svgSet(el, name, value) {
+        if (!el) return;
+        if (value === null || value === undefined || value === false) {
+          el.removeAttribute(name);
+          return;
+        }
+        el.setAttribute(name, String(value));
+      }
+
+      function _svgSetMany(el, attrs) {
+        if (!el || !attrs) return;
+        Object.keys(attrs).forEach(function(key) {
+          _svgSet(el, key, attrs[key]);
+        });
+      }
+
+      function _svgApplyExtra(el, extra) {
+        if (!el) return;
+        ['filter', 'letter-spacing', 'opacity', 'paint-order'].forEach(function(name) {
+          el.removeAttribute(name);
+        });
+        if (!extra) return;
+        if (typeof extra === 'string') {
+          extra.replace(/([\w:-]+)="([^"]*)"/g, function(_, name, value) {
+            _svgSet(el, name, value);
+            return _;
+          });
+          return;
+        }
+        if (typeof extra === 'object') _svgSetMany(el, extra);
+      }
+
+      function _svgEnsureIndexedChild(parent, index, tagName) {
+        var el = parent.children[index];
+        if (!el || el.tagName.toLowerCase() !== tagName) {
+          var replacement = _svgCreate(tagName);
+          if (el) parent.replaceChild(replacement, el);
+          else parent.appendChild(replacement);
+          el = replacement;
+        }
+        return el;
+      }
+
+      function _svgTrimChildren(parent, keepCount) {
+        while (parent.children.length > keepCount) parent.removeChild(parent.lastChild);
+      }
+
+      function _svgSetGradientStops(gradient, stops) {
+        for (var i = 0; i < stops.length; i++) {
+          var stopEl = _svgEnsureIndexedChild(gradient, i, 'stop');
+          _svgSet(stopEl, 'offset', stops[i][0]);
+          _svgSet(stopEl, 'stop-color', stops[i][1]);
+        }
+        _svgTrimChildren(gradient, stops.length);
+      }
+
+      function _svgMakeDropShadowFilter(id, stdDeviation, color, opacity, x, y, width, height) {
+        var filter = _svgCreate('filter');
+        _svgSetMany(filter, {
+          id: id,
+          x: x,
+          y: y,
+          width: width,
+          height: height
+        });
+        var fe = _svgCreate('feDropShadow');
+        _svgSetMany(fe, {
+          dx: 0,
+          dy: 0,
+          'stdDeviation': stdDeviation,
+          'flood-color': color,
+          'flood-opacity': opacity
+        });
+        filter.appendChild(fe);
+        return filter;
+      }
+
+      function _ensureGeoSvgScene(svg) {
+        if (svg._flGeoScene) return svg._flGeoScene;
+
+        var uid = _ensureGeoSvgUid(svg);
+        var scene = {
+          svg: svg,
+          uid: uid,
+          defs: _svgCreate('defs'),
+          layerNames: ['bg', 'grid', 'ground', 'construction', 'hardware', 'labels', 'overlay', 'hud'],
+          layers: {},
+          bucketGroups: {},
+          bucketCursors: {},
+          currentLayer: 'hardware',
+          currentBucket: 'main',
+          defCursor: 0,
+          staticDefCount: 0
+        };
+
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        _svgSet(svg, 'overflow', 'hidden');
+        _svgSet(svg, 'text-rendering', 'geometricPrecision');
+        _svgSet(svg, 'shape-rendering', 'geometricPrecision');
+
+        svg.appendChild(scene.defs);
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-link-shadow', 3, '#000000', 0.34, '-25%', '-25%', '150%', '150%'));
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-wheel-glow', 7, '#E1E7F0', 0.10, '-160%', '-160%', '320%', '320%'));
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-ic-glow', 6, '#5ED4C8', 0.30, '-200%', '-200%', '400%', '400%'));
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-hud-glow', 4, '#A3FF4C', 0.28, '-120%', '-120%', '240%', '240%'));
+        scene.staticDefCount = scene.defs.children.length;
+
+        scene.layerNames.forEach(function(layerName) {
+          var group = _svgCreate('g');
+          _svgSet(group, 'data-layer', layerName);
+          _svgSet(group, 'pointer-events', 'none');
+          if (layerName === 'grid') _svgSet(group, 'shape-rendering', 'crispEdges');
+          if (layerName === 'hardware') _svgSet(group, 'shape-rendering', 'geometricPrecision');
+          if (layerName === 'labels' || layerName === 'overlay' || layerName === 'hud') {
+            _svgSet(group, 'text-rendering', 'geometricPrecision');
+          }
+          svg.appendChild(group);
+          scene.layers[layerName] = group;
+        });
+
+        svg._flGeoScene = scene;
+        return scene;
+      }
+
+      function _geoSvgBucketKey(layerName, bucketName) {
+        return layerName + '::' + (bucketName || 'main');
+      }
+
+      function _useGeoSvgBucket(scene, layerName, bucketName) {
+        var key = _geoSvgBucketKey(layerName, bucketName);
+        var bucket = scene.bucketGroups[key];
+        if (!bucket) {
+          bucket = _svgCreate('g');
+          _svgSet(bucket, 'data-bucket', bucketName || 'main');
+          _svgSet(bucket, 'pointer-events', 'none');
+          scene.layers[layerName].appendChild(bucket);
+          scene.bucketGroups[key] = bucket;
+        }
+        bucket.style.display = '';
+        return bucket;
+      }
+
+      function _beginGeoSvgFrame(scene) {
+        scene.defCursor = 0;
+        scene.currentLayer = 'hardware';
+        scene.currentBucket = 'main';
+        Object.keys(scene.bucketCursors).forEach(function(key) {
+          scene.bucketCursors[key] = 0;
+        });
+        Object.keys(scene.bucketGroups).forEach(function(key) {
+          scene.bucketGroups[key].style.display = 'none';
+        });
+      }
+
+      function _useGeoSvgElement(scene, tagName, layerName, bucketName) {
+        var targetLayer = layerName || scene.currentLayer;
+        var targetBucket = bucketName || scene.currentBucket || 'main';
+        var bucketKey = _geoSvgBucketKey(targetLayer, targetBucket);
+        var bucket = _useGeoSvgBucket(scene, targetLayer, targetBucket);
+        var index = scene.bucketCursors[bucketKey] || 0;
+        scene.bucketCursors[bucketKey] = index + 1;
+        return _svgEnsureIndexedChild(bucket, index, tagName);
+      }
+
+      function _useGeoSvgDef(scene, tagName) {
+        var index = scene.staticDefCount + scene.defCursor;
+        scene.defCursor += 1;
+        return _svgEnsureIndexedChild(scene.defs, index, tagName);
+      }
+
+      function _endGeoSvgFrame(scene) {
+        _svgTrimChildren(scene.defs, scene.staticDefCount + scene.defCursor);
+        Object.keys(scene.bucketGroups).forEach(function(key) {
+          var bucket = scene.bucketGroups[key];
+          _svgTrimChildren(bucket, scene.bucketCursors[key] || 0);
+        });
+      }
+
+      function _svgStripIds(node) {
+        if (!node) return;
+        if (node.removeAttribute) node.removeAttribute('id');
+        var children = node.children || [];
+        for (var i = 0; i < children.length; i++) _svgStripIds(children[i]);
+      }
+
+      function _svgParseMatrix(transformStr) {
+        var identity = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+        if (!transformStr) return identity;
+        var match = /matrix\(([^)]+)\)/.exec(transformStr);
+        if (!match) return identity;
+        var nums = match[1]
+          .trim()
+          .split(/[ ,]+/)
+          .map(function(value) { return parseFloat(value); })
+          .filter(function(value) { return isFinite(value); });
+        if (nums.length !== 6) return identity;
+        return {
+          a: nums[0],
+          b: nums[1],
+          c: nums[2],
+          d: nums[3],
+          e: nums[4],
+          f: nums[5]
+        };
+      }
+
+      function _svgApplyMatrixPoint(matrix, point) {
+        if (!matrix || !point) return null;
+        return {
+          x: matrix.a * point.x + matrix.c * point.y + matrix.e,
+          y: matrix.b * point.x + matrix.d * point.y + matrix.f
+        };
+      }
+
+      function _loadText(url) {
+        if (window.fetch) {
+          return window.fetch(url, { cache: 'no-store' }).then(function(response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.text();
+          });
+        }
+        return new Promise(function(resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          xhr.onreadystatechange = function() {
+            if (xhr.readyState !== 4) return;
+            if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 0) {
+              resolve(xhr.responseText);
+              return;
+            }
+            reject(new Error('HTTP ' + xhr.status));
+          };
+          xhr.onerror = function() { reject(new Error('Network error')); };
+          xhr.send();
+        });
+      }
+
+      function _geoAnchorPairTransform(assetAnchor, assetA, assetB, worldAnchor, worldA, worldB) {
+        var state = _geoAnchorPairState(assetAnchor, assetA, assetB, worldAnchor, worldA, worldB, 1);
+        return state ? _geoAnchorPairTransformFromState(state) : null;
+      }
+
+      function _geoAnchorPairState(assetAnchor, assetA, assetB, worldAnchor, worldA, worldB, scaleFactor) {
+        if (!assetAnchor || !assetA || !assetB || !worldAnchor || !worldA || !worldB) return null;
+
+        var assetDx = assetB.x - assetA.x;
+        var assetDy = assetB.y - assetA.y;
+        var worldDx = worldB.x - worldA.x;
+        var worldDy = worldB.y - worldA.y;
+        var assetLen = Math.sqrt(assetDx * assetDx + assetDy * assetDy) || 0;
+        var worldLen = Math.sqrt(worldDx * worldDx + worldDy * worldDy) || 0;
+        var scaleMul = scaleFactor == null ? 1 : scaleFactor;
+
+        if (assetLen < 0.001 || worldLen < 0.001) {
+          return {
+            assetAnchor: assetAnchor,
+            worldAnchor: worldAnchor,
+            rotDeg: 0,
+            rotRad: 0,
+            scale: scaleMul
+          };
+        }
+
+        var rotRad = Math.atan2(worldDy, worldDx) - Math.atan2(assetDy, assetDx);
+        return {
+          assetAnchor: assetAnchor,
+          worldAnchor: worldAnchor,
+          rotDeg: rotRad * 180 / Math.PI,
+          rotRad: rotRad,
+          scale: (worldLen / assetLen) * scaleMul
+        };
+      }
+
+      function _geoAnchorPairTransformFromState(state) {
+        if (!state || !state.assetAnchor || !state.worldAnchor) return null;
+        return 'translate(' + _svgNum(state.worldAnchor.x) + ' ' + _svgNum(state.worldAnchor.y) + ') ' +
+          'rotate(' + _svgNum(state.rotDeg || 0) + ') ' +
+          'scale(' + _svgNum(state.scale == null ? 1 : state.scale) + ') ' +
+          'translate(' + _svgNum(-state.assetAnchor.x) + ' ' + _svgNum(-state.assetAnchor.y) + ')';
+      }
+
+      function _geoAnchorPairMapPoint(state, point) {
+        if (!state || !point || !state.assetAnchor || !state.worldAnchor) return null;
+        var dx = point.x - state.assetAnchor.x;
+        var dy = point.y - state.assetAnchor.y;
+        var cos = Math.cos(state.rotRad || 0);
+        var sin = Math.sin(state.rotRad || 0);
+        var scale = state.scale == null ? 1 : state.scale;
+        return {
+          x: state.worldAnchor.x + ((dx * cos) - (dy * sin)) * scale,
+          y: state.worldAnchor.y + ((dx * sin) + (dy * cos)) * scale
+        };
+      }
+
+      function _placeGeoSvgAssetPart(scene, layerName, bucketName, templateKey, templateNode, transform, opacity) {
+        if (!scene || !templateNode || !transform) return null;
+        var wrapper = _useGeoSvgElement(scene, 'g', layerName, bucketName);
+        if (wrapper._flAssetTemplateKey !== templateKey) {
+          while (wrapper.firstChild) wrapper.removeChild(wrapper.firstChild);
+          wrapper.appendChild(templateNode.cloneNode(true));
+          wrapper._flAssetTemplateKey = templateKey;
+        }
+        _svgSet(wrapper, 'pointer-events', 'none');
+        _svgSet(wrapper, 'transform', transform);
+        _svgSet(wrapper, 'opacity', opacity == null ? null : opacity);
+        return wrapper;
+      }
+
+      function _drawGeometrySvg(svg) {
+        var d = $scope.data;
+        var W = svg._logW || svg.clientWidth || 1;
+        var H = svg._logH || svg.clientHeight || 1;
+        if (!W || !H) {
+          _geomView.info = null;
+          return;
+        }
+
+        var scene = _ensureGeoSvgScene(svg);
+        var uid = scene.uid;
+        var gradIdx = 0;
+        var currentLayer = 'hardware';
+        var currentBucket = 'main';
+        _beginGeoSvgFrame(scene);
+
+        function setLayer(layerName, bucketName) {
+          currentLayer = layerName;
+          scene.currentLayer = layerName;
+          setBucket(bucketName || 'main');
+        }
+        function setBucket(bucketName) {
+          currentBucket = bucketName || 'main';
+          scene.currentBucket = currentBucket;
+        }
+        function gradId(prefix) {
+          gradIdx += 1;
+          return uid + '-' + prefix + '-' + gradIdx;
+        }
+        function addLinearGradient(id, x1, y1, x2, y2, stops) {
+          var gradient = _useGeoSvgDef(scene, 'linearGradient');
+          _svgSetMany(gradient, {
+            id: id,
+            gradientUnits: 'userSpaceOnUse',
+            x1: _svgNum(x1),
+            y1: _svgNum(y1),
+            x2: _svgNum(x2),
+            y2: _svgNum(y2)
+          });
+          _svgSetGradientStops(gradient, stops);
+        }
+        function addRadialGradient(id, cx, cy, r, stops, fx, fy) {
+          var gradient = _useGeoSvgDef(scene, 'radialGradient');
+          _svgSetMany(gradient, {
+            id: id,
+            gradientUnits: 'userSpaceOnUse',
+            cx: _svgNum(cx),
+            cy: _svgNum(cy),
+            r: _svgNum(r),
+            fx: fx != null ? _svgNum(fx) : null,
+            fy: fy != null ? _svgNum(fy) : null
+          });
+          _svgSetGradientStops(gradient, stops);
+        }
+        function linePx(a, b, col, lw, dash, cap, extra) {
+          if (!a || !b) return;
+          var line = _useGeoSvgElement(scene, 'line', currentLayer, currentBucket);
+          var isGridLine = currentLayer === 'grid';
+          var x1 = a.x;
+          var y1 = a.y;
+          var x2 = b.x;
+          var y2 = b.y;
+          if (isGridLine) {
+            x1 = Math.round(x1) + 0.5;
+            y1 = Math.round(y1) + 0.5;
+            x2 = Math.round(x2) + 0.5;
+            y2 = Math.round(y2) + 0.5;
+          }
+          _svgSetMany(line, {
+            x1: _svgNum(x1),
+            y1: _svgNum(y1),
+            x2: _svgNum(x2),
+            y2: _svgNum(y2),
+            stroke: col,
+            'stroke-width': _svgNum(lw || 1),
+            fill: 'none',
+            'stroke-dasharray': dash ? dash.join(' ') : null,
+            'stroke-linecap': cap || null,
+            'vector-effect': 'non-scaling-stroke',
+            'shape-rendering': isGridLine ? 'crispEdges' : null
+          });
+          _svgApplyExtra(line, extra);
+        }
+        function circlePx(p, r, fill, stroke, lw, extra) {
+          if (!p) return;
+          var circle = _useGeoSvgElement(scene, 'circle', currentLayer, currentBucket);
+          _svgSetMany(circle, {
+            cx: _svgNum(p.x),
+            cy: _svgNum(p.y),
+            r: _svgNum(r),
+            fill: fill || 'none',
+            stroke: stroke || null,
+            'stroke-width': stroke ? _svgNum(lw || 1) : null,
+            'vector-effect': stroke ? 'non-scaling-stroke' : null
+          });
+          _svgApplyExtra(circle, extra);
+        }
+        function rectPx(x, y, w, h, rx, fill, stroke, lw, extra) {
+          var rect = _useGeoSvgElement(scene, 'rect', currentLayer, currentBucket);
+          _svgSetMany(rect, {
+            x: _svgNum(x),
+            y: _svgNum(y),
+            width: _svgNum(w),
+            height: _svgNum(h),
+            rx: rx ? _svgNum(rx) : null,
+            ry: rx ? _svgNum(rx) : null,
+            fill: fill || 'none',
+            stroke: stroke || null,
+            'stroke-width': stroke ? _svgNum(lw || 1) : null,
+            'vector-effect': stroke ? 'non-scaling-stroke' : null
+          });
+          _svgApplyExtra(rect, extra);
+        }
+        function polyFill(points, fill, stroke, lw, extra) {
+          if (!points || points.length < 3) return;
+          var polygon = _useGeoSvgElement(scene, 'polygon', currentLayer, currentBucket);
+          _svgSetMany(polygon, {
+            points: points.map(function(p) { return _svgNum(p.x) + ',' + _svgNum(p.y); }).join(' '),
+            fill: fill || 'none',
+            stroke: stroke || null,
+            'stroke-width': stroke ? _svgNum(lw || 1) : null,
+            'vector-effect': stroke ? 'non-scaling-stroke' : null
+          });
+          _svgApplyExtra(polygon, extra);
+        }
+        function textPx(x, y, text, fill, fontSize, weight, anchor, extra) {
+          var textEl = _useGeoSvgElement(scene, 'text', currentLayer, currentBucket);
+          _svgSetMany(textEl, {
+            x: _svgNum(x),
+            y: _svgNum(y),
+            fill: fill || 'rgba(240,242,248,0.92)',
+            'font-family': 'Segoe UI, sans-serif',
+            'font-size': _svgNum(fontSize || 8.5),
+            'font-weight': weight || null,
+            'text-anchor': anchor || null,
+            'text-rendering': 'geometricPrecision'
+          });
+          _svgApplyExtra(textEl, extra);
+          textEl.textContent = text;
+        }
+        function imagePx(href, x, y, w, h, extra) {
+          if (!href || !isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return;
+          var imageEl = _useGeoSvgElement(scene, 'image', currentLayer, currentBucket);
+          _svgSetMany(imageEl, {
+            href: href,
+            'xlink:href': href,
+            x: _svgNum(x),
+            y: _svgNum(y),
+            width: _svgNum(w),
+            height: _svgNum(h),
+            preserveAspectRatio: 'none'
+          });
+          _svgApplyExtra(imageEl, extra);
+        }
+        function usePx(href, x, y, w, h, extra) {
+          if (!href || !isFinite(w) || !isFinite(h) || w <= 0 || h <= 0) return;
+          var useEl = _useGeoSvgElement(scene, 'use', currentLayer, currentBucket);
+          _svgSetMany(useEl, {
+            href: href,
+            'xlink:href': href,
+            x: _svgNum(x),
+            y: _svgNum(y),
+            width: _svgNum(w),
+            height: _svgNum(h),
+            preserveAspectRatio: 'none'
+          });
+          _svgApplyExtra(useEl, extra);
+        }
+        function clippedAssetPartPx(assetHref, assetW, assetH, partRect, transform, opacity, extra) {
+          if (!assetHref || !partRect || !isFinite(assetW) || !isFinite(assetH) || assetW <= 0 || assetH <= 0) return;
+          var clipId = gradId('asset-clip');
+          var clipPath = _useGeoSvgDef(scene, 'clipPath');
+          _svgSetMany(clipPath, {
+            id: clipId,
+            clipPathUnits: 'userSpaceOnUse'
+          });
+          var clipRect = _svgEnsureIndexedChild(clipPath, 0, 'rect');
+          _svgSetMany(clipRect, {
+            x: _svgNum(partRect.x),
+            y: _svgNum(partRect.y),
+            width: _svgNum(partRect.width),
+            height: _svgNum(partRect.height),
+            transform: transform || null
+          });
+          _svgTrimChildren(clipPath, 1);
+
+          var imageEl = _useGeoSvgElement(scene, 'image', currentLayer, currentBucket);
+          _svgSetMany(imageEl, {
+            href: assetHref,
+            'xlink:href': assetHref,
+            x: 0,
+            y: 0,
+            width: _svgNum(assetW),
+            height: _svgNum(assetH),
+            preserveAspectRatio: 'none',
+            transform: transform || null,
+            'clip-path': 'url(#' + clipId + ')'
+          });
+          if (opacity != null) _svgSet(imageEl, 'opacity', opacity);
+          _svgApplyExtra(imageEl, extra);
+        }
+        function tagPx(px, py, text, col, dx, dy) {
+          if (!text) return;
+          var x = px + (dx || 0);
+          var y = py + (dy || 0);
+          var padX = 5;
+          var boxH = 14;
+          var fontSize = 8;
+          var boxW = _svgTextWidth(text, fontSize, padX);
+          rectPx(
+            x,
+            y - boxH + 2,
+            boxW,
+            boxH,
+            4,
+            _cssVar('--cad-label-bg', 'rgba(18,22,28,0.82)'),
+            _cssVar('--cad-label-stroke', 'rgba(255,255,255,0.08)'),
+            1
+          );
+          textPx(x + padX, y - 3, text, col || _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), fontSize, 400, 'start');
+        }
+        function segInfo(a, b) {
+          var dx = b.x - a.x;
+          var dy = b.y - a.y;
+          var len = Math.sqrt(dx * dx + dy * dy) || 1;
+          return {
+            len: len,
+            ux: dx / len,
+            uy: dy / len,
+            nx: -dy / len,
+            ny: dx / len
+          };
+        }
+        function offsetPx(p, vx, vy, dist) {
+          return { x: p.x + vx * dist, y: p.y + vy * dist };
+        }
+        function drawCadJoint(p, r, accent, ghost) {
+          var shell = ghost
+            ? _cssVar('--cad-dim-joint', 'rgba(214,222,232,0.14)')
+            : _cssVar('--cad-joint-shell', '#D6DEE8');
+          var ring = ghost
+            ? 'rgba(255,255,255,0.08)'
+            : _cssVar('--cad-joint-ring', 'rgba(255,255,255,0.16)');
+          var bore = ghost
+            ? 'rgba(20,24,30,0.48)'
+            : _cssVar('--cad-joint-bore', '#1C2128');
+          circlePx(p, r + (ghost ? 1.5 : 2.5), ghost ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.22)');
+          circlePx(p, r, shell, ring, 1);
+          circlePx(p, Math.max(1.4, r * 0.48), bore);
+          if (!ghost && accent) circlePx(p, Math.max(1.0, r * 0.16), accent);
+        }
+        function drawCadLinkPx(a, b, opts) {
+          if (!a || !b) return;
+          opts = opts || {};
+          var seg = segInfo(a, b);
+          if (seg.len < 8) return;
+
+          var ghost = !!opts.ghost;
+          var jointR = opts.jointR || (ghost ? 3.0 : 4.2);
+          var bodyW = opts.bodyW || (ghost ? 3.5 : 6.4);
+          var bodyInset = Math.max(jointR * 1.15, bodyW * 1.08);
+          var bodyA = offsetPx(a, seg.ux, seg.uy, bodyInset);
+          var bodyB = offsetPx(b, -seg.ux, -seg.uy, bodyInset);
+          var guideA = offsetPx(a, -seg.ux, -seg.uy, 12);
+          var guideB = offsetPx(b, seg.ux, seg.uy, 12);
+
+          linePx(
+            guideA,
+            guideB,
+            ghost ? 'rgba(255,255,255,0.06)' : _cssVar('--cad-centerline', 'rgba(155,164,177,0.34)'),
+            ghost ? 0.8 : 1,
+            [4, 7],
+            'round'
+          );
+
+          if (ghost) {
+            linePx(bodyA, bodyB, _cssVar('--cad-dim-link', 'rgba(184,192,204,0.16)'), bodyW, null, 'round');
+            linePx(bodyA, bodyB, 'rgba(245,248,252,0.10)', bodyW * 0.34, null, 'round');
+            drawCadJoint(a, jointR, null, true);
+            drawCadJoint(b, jointR * 0.96, null, true);
+            return;
+          }
+
+          var sleeveLen = bodyInset + 2;
+          var sleeveA2 = offsetPx(bodyA, -seg.ux, -seg.uy, sleeveLen);
+          var sleeveB2 = offsetPx(bodyB,  seg.ux,  seg.uy, sleeveLen);
+          var linkGradId = gradId('cad-link');
+          addLinearGradient(linkGradId, bodyA.x, bodyA.y, bodyB.x, bodyB.y, [
+            ['0%', _cssVar('--cad-link-edge', '#68707C')],
+            ['18%', _cssVar('--cad-link-core', '#A7B1BE')],
+            ['50%', _cssVar('--cad-link-face', '#D8E0EA')],
+            ['82%', _cssVar('--cad-link-core', '#A7B1BE')],
+            ['100%', _cssVar('--cad-link-edge', '#68707C')]
+          ]);
+
+          linePx(bodyA, bodyB, 'rgba(0,0,0,0.34)', bodyW + 3.5, null, 'round', 'filter="url(#' + uid + '-link-shadow)"');
+          linePx(bodyA, bodyB, 'url(#' + linkGradId + ')', bodyW, null, 'round');
+          linePx(bodyA, bodyB, 'rgba(255,255,255,0.16)', bodyW * 0.44, null, 'round');
+          linePx(bodyA, bodyB, 'rgba(58,64,74,0.26)', bodyW * 0.18, null, 'round');
+          linePx(bodyA, sleeveA2, 'rgba(236,240,246,0.70)', bodyW * 1.02, null, 'round');
+          linePx(bodyB, sleeveB2, 'rgba(236,240,246,0.70)', bodyW * 1.02, null, 'round');
+          linePx(
+            offsetPx(bodyA, seg.nx, seg.ny, -bodyW * 0.16),
+            offsetPx(bodyB, seg.nx, seg.ny, -bodyW * 0.16),
+            'rgba(255,255,255,0.38)',
+            Math.max(1.0, bodyW * 0.10),
+            null,
+            'round'
+          );
+          linePx(
+            offsetPx(bodyA, seg.nx, seg.ny, bodyW * 0.17),
+            offsetPx(bodyB, seg.nx, seg.ny, bodyW * 0.17),
+            'rgba(60,66,76,0.28)',
+            Math.max(1.0, bodyW * 0.11),
+            null,
+            'round'
+          );
+          var capExt = bodyW * 0.50;
+          var capStroke = Math.max(1.2, bodyW * 0.26);
+          linePx(
+            offsetPx(a, seg.nx, seg.ny, capExt),
+            offsetPx(a, -seg.nx, -seg.ny, capExt),
+            'rgba(228,234,242,0.40)',
+            capStroke,
+            null,
+            'round'
+          );
+          linePx(
+            offsetPx(b, seg.nx, seg.ny, capExt),
+            offsetPx(b, -seg.nx, -seg.ny, capExt),
+            'rgba(228,234,242,0.26)',
+            capStroke,
+            null,
+            'round'
+          );
+
+          drawCadJoint(a, jointR, opts.accent, false);
+          drawCadJoint(b, jointR * 0.96, opts.accent, false);
+
+          if (opts.label) {
+            var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+            tagPx(mid.x, mid.y, opts.label, _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), 10, -8);
+          }
+        }
+        function drawObjArmLinkPx(a, b, opts) {
+          if (!a || !b) return;
+          opts = opts || {};
+          var seg = segInfo(a, b);
+          if (seg.len < 8) return;
+          var endOpacity = opts.endOpacity == null ? 1 : opts.endOpacity;
+          var midImageOpacity = opts.midImageOpacity == null ? 1 : opts.midImageOpacity;
+          var candyOpacity = opts.candyOpacity == null ? 0 : opts.candyOpacity;
+          var edgeOpacity = opts.edgeOpacity == null ? 0 : opts.edgeOpacity;
+          var lowerEdgeOpacity = opts.lowerEdgeOpacity == null ? edgeOpacity * 0.72 : opts.lowerEdgeOpacity;
+
+          var guideA = offsetPx(a, -seg.ux, -seg.uy, 12);
+          var guideB = offsetPx(b, seg.ux, seg.uy, 12);
+          linePx(guideA, guideB, _cssVar('--cad-centerline', 'rgba(155,164,177,0.20)'), 1, [4, 7], 'round');
+
+          var asset = _flObjArmAsset;
+          var bodyPx = Math.max(4.4, asset.bodyOdIn * scale);
+          var heightScale = bodyPx / asset.srcHeight;
+          var imageH = (asset.srcTotalHeight || asset.srcHeight) * heightScale;
+          var bodyCenterPx = (asset.srcBodyCenterY != null ? asset.srcBodyCenterY : ((asset.srcTotalHeight || asset.srcHeight) * 0.5)) * heightScale;
+          var leftW = asset.srcLeftW * heightScale;
+          var rightW = asset.srcRightW * heightScale;
+          var leftHoleX = ((asset.srcLeftHoleX != null ? asset.srcLeftHoleX : asset.srcHoleOffset) || 0) * heightScale;
+          var rightHoleX = ((asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0))) || 0) * heightScale;
+          var midW = Math.max(8, seg.len + leftHoleX - leftW - rightHoleX);
+          var leftEdge = {
+            x: a.x - seg.ux * leftHoleX,
+            y: a.y - seg.uy * leftHoleX
+          };
+          var angleDeg = Math.atan2(seg.uy, seg.ux) * 180 / Math.PI;
+          var transform = 'translate(' + _svgNum(leftEdge.x) + ' ' + _svgNum(leftEdge.y) + ') rotate(' + _svgNum(angleDeg) + ')';
+          var topY = -bodyCenterPx;
+          var tubeInsetA = Math.max(0, leftW - leftHoleX);
+          var tubeInsetB = Math.max(0, rightHoleX);
+          var tubeA = offsetPx(a, seg.ux, seg.uy, tubeInsetA);
+          var tubeB = offsetPx(b, -seg.ux, -seg.uy, tubeInsetB);
+          var candyGradId = gradId('obj-arm-candy');
+          addLinearGradient(candyGradId, leftW, topY, leftW, topY + bodyPx, [
+            ['0%', '#2A050A'],
+            ['15%', '#70111B'],
+            ['48%', '#C9263E'],
+            ['63%', '#F26A7F'],
+            ['82%', '#8B1424'],
+            ['100%', '#250408']
+          ]);
+
+          usePx(asset.leftHref, 0, topY, leftW, imageH, { transform: transform, opacity: String(endOpacity) });
+          usePx(asset.midHref, leftW, topY, midW, imageH, { transform: transform, opacity: String(midImageOpacity) });
+          if ((asset.hasCandyOverlay !== false) && candyOpacity > 0.001) {
+            rectPx(leftW, -bodyPx * 0.5, midW, bodyPx, bodyPx * 0.44, 'url(#' + candyGradId + ')', null, null, {
+              transform: transform,
+              opacity: String(candyOpacity)
+            });
+          }
+          usePx(asset.rightHref, leftW + midW, topY, rightW, imageH, { transform: transform, opacity: String(endOpacity) });
+
+          var upperEdgeA = offsetPx(tubeA, seg.nx, seg.ny, -bodyPx * 0.27);
+          var upperEdgeB = offsetPx(tubeB, seg.nx, seg.ny, -bodyPx * 0.27);
+          var lowerEdgeA = offsetPx(tubeA, seg.nx, seg.ny, bodyPx * 0.27);
+          var lowerEdgeB = offsetPx(tubeB, seg.nx, seg.ny, bodyPx * 0.27);
+          var edgeW = Math.max(0.55, bodyPx * 0.032);
+          if (asset.drawEdgeLines !== false && edgeOpacity > 0.001) {
+            linePx(upperEdgeA, upperEdgeB, 'rgba(255,226,232,' + edgeOpacity + ')', edgeW, null, 'round');
+            linePx(lowerEdgeA, lowerEdgeB, 'rgba(40,5,9,' + lowerEdgeOpacity + ')', edgeW, null, 'round');
+          }
+
+          if (opts.label) {
+            var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+            tagPx(mid.x, mid.y, opts.label, _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), 10, -8);
+          }
+        }
+        function drawPlateHoleColumn(x, y1, y2, count, r) {
+          if (!count || count < 1) return;
+          var start = Math.min(y1, y2);
+          var end = Math.max(y1, y2);
+          for (var i = 0; i < count; i++) {
+            var t = count === 1 ? 0.5 : i / (count - 1);
+            circlePx(
+              { x: x, y: start + (end - start) * t },
+              r,
+              _cssVar('--plate-hole', 'rgba(28,31,37,0.86)'),
+              'rgba(255,255,255,0.08)',
+              1
+            );
+          }
+        }
+        function drawChassisPlate(uc, lc, outerDir) {
+          if (!uc || !lc) return null;
+          outerDir = outerDir >= 0 ? 1 : -1;
+          var topY = Math.min(uc.y, lc.y);
+          var botY = Math.max(uc.y, lc.y);
+          var span = Math.max(18, botY - topY);
+          var baseX = outerDir > 0 ? Math.max(uc.x, lc.x) + 1 : Math.min(uc.x, lc.x) - 1;
+          var depth = Math.max(16, Math.min(24, span * 0.34));
+          var top = topY - span * 0.18;
+          var bottom = botY + span * 0.18;
+          var mid = (topY + botY) * 0.5;
+          function px(offset) { return baseX + outerDir * offset; }
+
+          var minX = Math.min(px(0), px(depth));
+          var maxX = Math.max(px(0), px(depth));
+          var plateGradId = gradId('chassis-plate');
+          addLinearGradient(plateGradId, minX, top, maxX, bottom, [
+            ['0%', _cssVar('--plate-edge', '#938B82')],
+            ['45%', _cssVar('--plate-face', '#B1AAA1')],
+            ['100%', '#C7C0B7']
+          ]);
+
+          polyFill([
+            { x: px(depth), y: top },
+            { x: px(6), y: top + 2 },
+            { x: px(0), y: uc.y - 8 },
+            { x: px(0), y: lc.y + 8 },
+            { x: px(6), y: bottom - 2 },
+            { x: px(depth), y: bottom }
+          ], 'url(#' + plateGradId + ')', _cssVar('--plate-edge', '#938B82'), 1.0);
+
+          linePx(
+            { x: px(depth - 2), y: top + 4 },
+            { x: px(7), y: top + 6 },
+            _cssVar('--plate-highlight', 'rgba(255,255,255,0.22)'),
+            1.1,
+            null,
+            'round'
+          );
+
+          drawPlateHoleColumn(px(depth * 0.52), uc.y - span * 0.12, lc.y + span * 0.12, 4, 2.4);
+          circlePx({ x: px(1.5), y: uc.y }, 3.2, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.24)', 1);
+          circlePx({ x: px(1.5), y: lc.y }, 3.2, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.24)', 1);
+
+          return { innerX: px(0), outerX: px(depth), top: top, bottom: bottom, midY: mid, outerDir: outerDir };
+        }
+        function drawAxlePlate(ua, la, hole, outerDir) {
+          if (!ua || !la) return null;
+          outerDir = outerDir >= 0 ? 1 : -1;
+          var topY = Math.min(ua.y, la.y);
+          var botY = Math.max(ua.y, la.y);
+          var span = Math.max(22, botY - topY);
+          var baseX = outerDir > 0 ? Math.min(ua.x, la.x) - 3 : Math.max(ua.x, la.x) + 3;
+          var depth = Math.max(24, Math.min(34, span * 0.62));
+          var top = topY - span * 0.24;
+          var bottom = botY + span * 0.24;
+          var midY = (topY + botY) * 0.5;
+          function px(offset) { return baseX + outerDir * offset; }
+
+          var holePt = hole || { x: px(Math.max(12, Math.min(depth - 9, span * 0.30 + 6))), y: midY - span * 0.04 };
+          var holeR = Math.max(7.5, Math.min(15, span * 0.22));
+          var minHoleX = Math.min(px(10), px(depth - 8));
+          var maxHoleX = Math.max(px(10), px(depth - 8));
+          holePt = {
+            x: Math.max(minHoleX, Math.min(maxHoleX, holePt.x)),
+            y: Math.max(top + holeR + 4, Math.min(bottom - holeR - 4, holePt.y))
+          };
+
+          var minX = Math.min(px(0), px(depth));
+          var maxX = Math.max(px(0), px(depth));
+          var plateGradId = gradId('axle-plate');
+          addLinearGradient(plateGradId, minX, top, maxX, bottom, [
+            ['0%', '#C3BCB3'],
+            ['42%', _cssVar('--plate-face', '#B1AAA1')],
+            ['100%', _cssVar('--plate-edge', '#938B82')]
+          ]);
+
+          polyFill([
+            { x: px(2), y: ua.y - 9 },
+            { x: px(11), y: top + 2 },
+            { x: px(depth), y: top + 8 },
+            { x: px(depth), y: bottom - 8 },
+            { x: px(12), y: bottom - 2 },
+            { x: px(2), y: la.y + 12 },
+            { x: px(0), y: midY + 4 }
+          ], 'url(#' + plateGradId + ')', _cssVar('--plate-edge', '#938B82'), 1.0);
+
+          circlePx(holePt, holeR + 2, 'rgba(255,255,255,0.05)');
+          circlePx(holePt, holeR, _cssVar('--plate-hole', 'rgba(28,31,37,0.86)'), 'rgba(255,255,255,0.16)', 1.0);
+          circlePx(holePt, holeR * 0.52, 'rgba(210,214,220,0.18)', 'rgba(255,255,255,0.12)', 0.8);
+
+          drawPlateHoleColumn(px(11), ua.y - span * 0.08, la.y + span * 0.08, 4, 2.5);
+          drawPlateHoleColumn(px(depth - 5), holePt.y - holeR * 0.56, holePt.y + holeR * 0.68, 4, 2.2);
+          circlePx({ x: px(3), y: ua.y }, 3.2, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.24)', 1);
+          circlePx({ x: px(3), y: la.y }, 3.2, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.24)', 1);
+
+          return { innerX: px(0), outerX: px(depth), top: top, bottom: bottom, hole: holePt, holeR: holeR, outerDir: outerDir };
+        }
+        function drawCoiloverFromPlate(plate, ua, la) {
+          if (!plate || !ua || !la) return;
+          var dir = plate.outerDir >= 0 ? 1 : -1;
+          var linkSpan = Math.max(1, Math.abs(la.y - ua.y));
+          var shockHeight = Math.max(58, Math.min(92, linkSpan * 0.92));
+          var springRad = Math.max(4.2, Math.min(5.6, linkSpan * 0.08));
+          var shadowW = springRad * 1.25 + 1.4;
+          var bodyW = Math.max(2.8, springRad * 0.48);
+          var seatHalfW = springRad + 1.1;
+          var mountR = Math.max(2.4, springRad * 0.42);
+          var seatInset = Math.max(5, springRad * 1.1);
+          var springLoops = 6;
+          var lower = {
+            x: plate.outerX + dir * 7,
+            y: Math.max(la.y + 7, plate.hole.y + plate.holeR + 8)
+          };
+          var upper = {
+            x: lower.x + dir * 5,
+            y: lower.y - shockHeight
+          };
+          var dx = upper.x - lower.x;
+          var dy = upper.y - lower.y;
+          var len = Math.sqrt(dx * dx + dy * dy) || 1;
+          var ux = dx / len;
+          var uy = dy / len;
+          var nx = -uy;
+          var ny = ux;
+          var topSeat = {
+            x: upper.x - ux * seatInset,
+            y: upper.y - uy * seatInset
+          };
+          var bottomSeat = {
+            x: lower.x + ux * seatInset,
+            y: lower.y + uy * seatInset
+          };
+
+          linePx(topSeat, bottomSeat, _cssVar('--coil-shadow', 'rgba(0,0,0,0.22)'), shadowW, null, 'round');
+          linePx(topSeat, bottomSeat, _cssVar('--coil-body', 'rgba(82,88,96,0.92)'), bodyW, null, 'round');
+          linePx(
+            { x: topSeat.x + nx * 0.6, y: topSeat.y + ny * 0.6 },
+            { x: bottomSeat.x + nx * 0.6, y: bottomSeat.y + ny * 0.6 },
+            'rgba(255,255,255,0.14)',
+            Math.max(1.0, bodyW * 0.28),
+            null,
+            'round'
+          );
+
+          for (var i = 0; i < springLoops; i++) {
+            var t = i / (springLoops - 1);
+            var cx = topSeat.x + dx * (0.08 + t * 0.84);
+            var cy = topSeat.y + dy * (0.08 + t * 0.84);
+            linePx(
+              { x: cx - nx * springRad, y: cy - ny * springRad },
+              { x: cx + nx * springRad, y: cy + ny * springRad },
+              _cssVar('--coil-spring', 'rgba(226,230,236,0.78)'),
+              Math.max(1.4, springRad * 0.28),
+              null,
+              'round'
+            );
+          }
+
+          linePx(offsetPx(upper, nx, ny, seatHalfW), offsetPx(upper, -nx, -ny, seatHalfW), _cssVar('--coil-endcap', 'rgba(198,204,214,0.72)'), Math.max(2.8, bodyW * 0.86), null, 'round');
+          linePx(offsetPx(lower, nx, ny, seatHalfW + 0.8), offsetPx(lower, -nx, -ny, seatHalfW + 0.8), _cssVar('--coil-endcap', 'rgba(198,204,214,0.72)'), Math.max(3.0, bodyW * 0.96), null, 'round');
+          circlePx(upper, mountR, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.20)', 1);
+          circlePx(lower, mountR, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.20)', 1);
+        }
+        function drawGhostChassisMount(uc, lc, outerDir) {
+          if (!uc || !lc) return null;
+          outerDir = outerDir >= 0 ? 1 : -1;
+          var topY = Math.min(uc.y, lc.y);
+          var botY = Math.max(uc.y, lc.y);
+          var span = Math.max(22, botY - topY);
+          var baseX = outerDir > 0 ? Math.max(uc.x, lc.x) + 2 : Math.min(uc.x, lc.x) - 2;
+          var depth = Math.max(16, Math.min(28, span * 0.42));
+          var top = topY - span * 0.22;
+          var bottom = botY + span * 0.22;
+          var cornerX = depth * 0.72;
+          function px(offset) { return baseX + outerDir * offset; }
+
+          polyFill([
+            { x: px(depth),   y: top },
+            { x: px(5),       y: top + 1 },
+            { x: px(0),       y: uc.y - 10 },
+            { x: px(0),       y: lc.y + 10 },
+            { x: px(5),       y: bottom - 1 },
+            { x: px(cornerX), y: bottom },
+            { x: px(depth),   y: bottom - span * 0.08 }
+          ], 'rgba(222,228,236,0.045)', 'rgba(220,228,238,0.16)', 1.0);
+
+          linePx(
+            { x: px(depth - 2), y: top + 5 },
+            { x: px(8), y: top + 8 },
+            'rgba(255,255,255,0.12)',
+            1,
+            [3, 5],
+            'round'
+          );
+
+          drawPlateHoleColumn(px(depth * 0.52), uc.y - span * 0.12, lc.y + span * 0.12, 4, 2.1);
+          circlePx({ x: px(1.5), y: uc.y }, 2.8, 'rgba(235,239,244,0.18)', 'rgba(255,255,255,0.10)', 0.9);
+          circlePx({ x: px(1.5), y: lc.y }, 2.8, 'rgba(235,239,244,0.18)', 'rgba(255,255,255,0.10)', 0.9);
+          return { innerX: px(0), outerX: px(depth), top: top, bottom: bottom, outerDir: outerDir };
+        }
+        function drawGhostAxleMount(pinion, ua, la, outerDir) {
+          if (!pinion) return null;
+          outerDir = outerDir >= 0 ? 1 : -1;
+          var span = (ua && la) ? Math.max(34, Math.abs(la.y - ua.y)) : 72;
+          var holeR = Math.max(8, Math.min(16, span * 0.23));
+          var top = pinion.y - span * 0.78;
+          var bottom = pinion.y + span * 0.68;
+          var innerOffset = holeR + 7;
+          var outerOffset = Math.max(innerOffset + 18, span * 0.62);
+          function px(offset) { return pinion.x + outerDir * offset; }
+
+          polyFill([
+            { x: px(innerOffset * 0.55), y: top + 10 },
+            { x: px(innerOffset * 0.95), y: top + 2 },
+            { x: px(outerOffset),        y: top + 14 },
+            { x: px(outerOffset),        y: bottom - 14 },
+            { x: px(innerOffset),        y: bottom - 2 },
+            { x: px(innerOffset * 0.52), y: bottom - 10 },
+            { x: px(0),                  y: pinion.y + holeR * 0.62 },
+            { x: px(0),                  y: pinion.y - holeR * 0.62 }
+          ], 'rgba(214,220,228,0.040)', 'rgba(220,228,238,0.15)', 1.0);
+
+          circlePx(pinion, holeR + 2.2, 'rgba(255,255,255,0.025)', null, null);
+          circlePx(pinion, holeR, 'rgba(18,22,28,0.24)', 'rgba(255,255,255,0.10)', 1.0);
+
+          if (ua && la) {
+            drawPlateHoleColumn(px(innerOffset * 0.95), ua.y - span * 0.06, la.y + span * 0.06, 4, 2.0);
+          } else {
+            drawPlateHoleColumn(px(innerOffset * 0.95), pinion.y - span * 0.30, pinion.y + span * 0.30, 4, 2.0);
+          }
+          drawPlateHoleColumn(px(outerOffset - 5), pinion.y - holeR * 0.45, pinion.y + holeR * 0.70, 4, 1.8);
+          return { top: top, bottom: bottom, outerDir: outerDir, hole: pinion, holeR: holeR };
+        }
+        setLayer('bg', 'base');
+        rectPx(0, 0, W, H, 0, _cssVar('--canvas-bg', '#2A2A2A'));
+        setLayer('grid', 'major');
+        var gridCol = _cssVar('--canvas-grid', 'rgba(255,255,255,0.04)');
+        for (var gx = 0; gx < W; gx += 32) linePx({ x: gx, y: 0 }, { x: gx, y: H }, gridCol, 0.5);
+        for (var gy = 0; gy < H; gy += 32) linePx({ x: 0, y: gy }, { x: W, y: gy }, gridCol, 0.5);
+
+        setLayer('overlay', 'badge');
+        rectPx(14, 14, 168, 34, 6, 'rgba(18,22,28,0.86)', 'rgba(255,255,255,0.08)', 1);
+        textPx(24, 28, 'CAD RIGHT-SIDE VIEW', 'rgba(232,238,245,0.82)', 8, 600, 'start');
+        textPx(24, 40, 'CHASSIS / LINKS / AXLE / COILOVER', 'rgba(180,186,200,0.48)', 7, 400, 'start');
+
+        if (!d || !d.hasData) {
+          _geomView.info = null;
+          textPx(W / 2, H / 2, '- waiting for vehicle data -', 'rgba(200,200,200,0.30)', 11, 400, 'middle');
+          _endGeoSvgFrame(scene);
+          return;
+        }
+
+        var gPrimary = (d.side === 'R' ? d.sideGeomR : d.sideGeomL) || d.sideGeomL || d.sideGeomR || d;
+        var gSecondary = null;
+        if (d.sideGeomL && d.sideGeomR) gSecondary = (gPrimary === d.sideGeomL) ? d.sideGeomR : d.sideGeomL;
+        var wb = d.wheelbaseIn || 100;
+        var rr = d.rearRadiusIn || 14;
+        var fr = d.frontRadiusIn || 12;
+
+        var pts = [];
+        function addP(p) { if (p && p.y != null && p.z != null) pts.push({ y: p.y, z: p.z }); }
+        addP(gPrimary.Uc); addP(gPrimary.Ua); addP(gPrimary.Lc); addP(gPrimary.La);
+        if (gSecondary) { addP(gSecondary.Uc); addP(gSecondary.Ua); addP(gSecondary.Lc); addP(gSecondary.La); }
+        addP(d.cg0);
+        addP(d.dsFrom);
+        addP(d.dsTo);
+        if (d.ic && Math.abs(d.ic.y) < wb * 4 && d.ic.z > -rr * 2) addP(d.ic);
+        if (gPrimary && gPrimary.Uc && gPrimary.Lc && gPrimary.Ua && gPrimary.La) {
+          var mountSpan = Math.max(4, Math.abs(gPrimary.La.z - gPrimary.Ua.z));
+          var chassisReach = Math.max(2.5, mountSpan * 0.35);
+          var axleReach = Math.max(3.0, mountSpan * 0.46);
+          var coilRise = Math.max(10, mountSpan * 1.35);
+          addP({ y: Math.max(gPrimary.Uc.y, gPrimary.Lc.y) + chassisReach, z: Math.max(gPrimary.Uc.z, gPrimary.Lc.z) + mountSpan * 0.18 });
+          addP({ y: Math.min(gPrimary.Ua.y, gPrimary.La.y) - axleReach, z: Math.max(gPrimary.Ua.z, gPrimary.La.z) + mountSpan * 0.28 });
+          addP({ y: Math.min(gPrimary.Ua.y, gPrimary.La.y) - axleReach, z: Math.max(gPrimary.Ua.z, gPrimary.La.z) + coilRise });
+        }
+        pts.push({ y: -rr * 0.6, z: 0 });
+        pts.push({ y: 0, z: rr * 2.1 });
+        pts.push({ y: wb, z: 0 });
+        pts.push({ y: wb, z: fr * 2.1 });
+        if (!pts.length) {
+          _geomView.info = null;
+          _endGeoSvgFrame(scene);
+          return;
+        }
+
+        var minY = pts[0].y, maxY = pts[0].y;
+        var minZ = pts[0].z, maxZ = pts[0].z;
+        for (var pi = 1; pi < pts.length; pi++) {
+          if (pts[pi].y < minY) minY = pts[pi].y;
+          if (pts[pi].y > maxY) maxY = pts[pi].y;
+          if (pts[pi].z < minZ) minZ = pts[pi].z;
+          if (pts[pi].z > maxZ) maxZ = pts[pi].z;
+        }
+        var padY = (maxY - minY) * 0.10 + rr * 0.4;
+        var padZ = (maxZ - minZ) * 0.12 + rr * 0.3;
+        minY -= padY; maxY += padY;
+        minZ -= padZ; maxZ += padZ + rr * 0.7;
+
+        var spanY = maxY - minY || 1;
+        var spanZ = maxZ - minZ || 1;
+        var baseScale = Math.min(W * 0.90 / spanY, H * 0.80 / spanZ);
+        var baseCy = (minY + maxY) / 2;
+        var baseCz = (minZ + maxZ) / 2;
+        var geoZoom = _clamp(_geomView.zoom || 1, 1, 40);
+        var scale = Math.max(1e-9, baseScale * geoZoom);
+        var cy = baseCy + (_geomView.panY || 0);
+        var cz = baseCz + (_geomView.panZ || 0);
+
+        _geomView.info = {
+          width: W,
+          height: H,
+          baseScale: baseScale,
+          scale: scale,
+          baseCenterY: baseCy,
+          baseCenterZ: baseCz,
+          centerY: cy,
+          centerZ: cz,
+          minY: minY,
+          maxY: maxY,
+          minZ: minZ,
+          maxZ: maxZ
+        };
+
+        function sc(wy, wz) {
+          return { x: W / 2 + (wy - cy) * scale, y: H / 2 - (wz - cz) * scale };
+        }
+        function line(y1, z1, y2, z2, col, lw, dash) {
+          linePx(sc(y1, z1), sc(y2, z2), col, lw || 1, dash);
+        }
+        function dot(wy, wz, r, fill, strokeCol, lw, extra) {
+          circlePx(sc(wy, wz), r, fill, strokeCol, lw, extra);
+        }
+        function lbl(wy, wz, text, col, dx, dy) {
+          var p = sc(wy, wz);
+          textPx(p.x + (dx || 0), p.y + (dy || 0), text, col || 'rgba(180,186,200,0.35)', 8.5, 400, 'start');
+        }
+        function tag(wy, wz, text, col, dx, dy) {
+          var p = sc(wy, wz);
+          tagPx(p.x, p.y, text, col, dx, dy);
+        }
+        function drawGhostWheel(wy, radiusIn, rimDiaIn, opts) {
+          if (!radiusIn || radiusIn <= 0) return;
+          opts = opts || {};
+
+          var center = sc(wy, radiusIn);
+          var outerR = Math.max(10, radiusIn * scale);
+          var rimRadiusIn = Math.max(5, (rimDiaIn || 15) * 0.5);
+          var rimR = Math.max(outerR * 0.42, Math.min(outerR * 0.76, rimRadiusIn * scale));
+          var sidewallR = Math.max(rimR + outerR * 0.10, outerR * 0.79);
+          var shoulderR = outerR * 0.94;
+          var cavityR = Math.max(rimR + outerR * 0.06, outerR * 0.72);
+          var hubR = Math.max(outerR * 0.11, rimR * 0.17);
+          var boreR = Math.max(outerR * 0.045, rimR * 0.08);
+          var boltCircleR = Math.max(hubR * 1.55, rimR * 0.26);
+          var beadlockRingR = rimR * 0.965;
+          var beadR = rimR * 0.94;
+          var bowlR = rimR * 0.84;
+          var spokeInnerR = hubR * 1.30;
+          var spokeOuterR = rimR * 0.70;
+          var opacity = opts.opacity == null ? 1 : Math.max(0, Math.min(1, opts.opacity));
+          var slotCount = opts.slotCount || 5;
+          var boltCount = opts.boltCount || 12;
+          var canvasBg = _cssVar('--canvas-bg', '#2A2A2A');
+
+          function a(value) {
+            return Math.max(0, Math.min(1, value * opacity));
+          }
+          function polar(r, deg) {
+            var rad = deg * Math.PI / 180;
+            return {
+              x: center.x + Math.cos(rad) * r,
+              y: center.y + Math.sin(rad) * r
+            };
+          }
+
+          var tireGradId = gradId('ghost-wheel-tire');
+          addRadialGradient(
+            tireGradId,
+            center.x,
+            center.y,
+            outerR,
+            [
+              ['0%',   'rgba(248,250,254,' + a(0.010) + ')'],
+              ['46%',  'rgba(206,214,224,' + a(0.016) + ')'],
+              ['72%',  'rgba(146,156,170,' + a(0.038) + ')'],
+              ['87%',  'rgba(228,234,242,' + a(0.082) + ')'],
+              ['96%',  'rgba(34,38,46,' + a(0.045) + ')'],
+              ['100%', 'rgba(255,255,255,' + a(0.010) + ')']
+            ],
+            center.x - outerR * 0.22,
+            center.y - outerR * 0.26
+          );
+
+          var sidewallGradId = gradId('ghost-wheel-sidewall');
+          addRadialGradient(
+            sidewallGradId,
+            center.x,
+            center.y,
+            shoulderR,
+            [
+              ['0%',   'rgba(255,255,255,' + a(0.003) + ')'],
+              ['58%',  'rgba(164,174,188,' + a(0.010) + ')'],
+              ['82%',  'rgba(230,236,244,' + a(0.060) + ')'],
+              ['100%', 'rgba(18,22,28,' + a(0.000) + ')']
+            ],
+            center.x - shoulderR * 0.20,
+            center.y - shoulderR * 0.24
+          );
+
+          var cavityGradId = gradId('ghost-wheel-cavity');
+          addRadialGradient(
+            cavityGradId,
+            center.x,
+            center.y,
+            cavityR,
+            [
+              ['0%',   'rgba(232,238,246,' + a(0.016) + ')'],
+              ['54%',  'rgba(120,130,144,' + a(0.030) + ')'],
+              ['82%',  'rgba(28,32,38,' + a(0.072) + ')'],
+              ['100%', 'rgba(255,255,255,' + a(0.006) + ')']
+            ],
+            center.x - cavityR * 0.26,
+            center.y - cavityR * 0.32
+          );
+
+          var lipGradId = gradId('ghost-wheel-lip');
+          addRadialGradient(
+            lipGradId,
+            center.x,
+            center.y,
+            rimR + 2,
+            [
+              ['0%',   'rgba(248,250,254,' + a(0.010) + ')'],
+              ['62%',  'rgba(168,178,192,' + a(0.022) + ')'],
+              ['86%',  'rgba(238,242,248,' + a(0.125) + ')'],
+              ['100%', 'rgba(34,38,46,' + a(0.055) + ')']
+            ],
+            center.x - rimR * 0.20,
+            center.y - rimR * 0.26
+          );
+
+          var bowlGradId = gradId('ghost-wheel-bowl');
+          addRadialGradient(
+            bowlGradId,
+            center.x,
+            center.y,
+            bowlR,
+            [
+              ['0%',   'rgba(246,248,252,' + a(0.022) + ')'],
+              ['34%',  'rgba(210,218,228,' + a(0.042) + ')'],
+              ['66%',  'rgba(132,144,158,' + a(0.034) + ')'],
+              ['100%', 'rgba(18,22,28,' + a(0.160) + ')']
+            ],
+            center.x - bowlR * 0.24,
+            center.y - bowlR * 0.30
+          );
+
+          var hubGradId = gradId('ghost-wheel-hub');
+          addRadialGradient(
+            hubGradId,
+            center.x,
+            center.y,
+            hubR * 1.22,
+            [
+              ['0%',   'rgba(240,244,248,' + a(0.12) + ')'],
+              ['55%',  'rgba(178,188,200,' + a(0.08) + ')'],
+              ['100%', 'rgba(24,28,34,' + a(0.16) + ')']
+            ],
+            center.x - hubR * 0.26,
+            center.y - hubR * 0.30
+          );
+
+          circlePx(center, outerR + 6.0, 'rgba(235,240,247,' + a(0.014) + ')', null, null, 'filter="url(#' + uid + '-wheel-glow)"');
+          circlePx(center, outerR + 2.2, 'rgba(244,248,252,' + a(0.008) + ')', null, null, 'filter="url(#' + uid + '-wheel-glow)"');
+          circlePx(center, outerR, 'url(#' + tireGradId + ')', 'rgba(226,232,240,' + a(0.080) + ')', 0.7);
+          circlePx(center, shoulderR, 'url(#' + sidewallGradId + ')', null);
+          circlePx(center, sidewallR, canvasBg, 'rgba(190,198,210,' + a(0.028) + ')', 0.6);
+          circlePx(center, cavityR, 'url(#' + cavityGradId + ')', 'rgba(230,236,244,' + a(0.024) + ')', 0.6);
+
+          circlePx(center, rimR + 1.6, 'url(#' + lipGradId + ')', 'rgba(236,240,246,' + a(0.12) + ')', 0.8);
+          circlePx(center, beadlockRingR + 0.8, 'none', 'rgba(248,250,254,' + a(0.060) + ')', 0.7);
+          circlePx(center, beadlockRingR - 0.9, 'none', 'rgba(16,20,26,' + a(0.085) + ')', 0.7);
+          circlePx(center, bowlR, 'url(#' + bowlGradId + ')', 'rgba(236,240,246,' + a(0.08) + ')', 0.7);
+          circlePx(center, rimR * 0.60, 'none', 'rgba(250,252,255,' + a(0.06) + ')', 0.7);
+
+          for (var bi = 0; bi < boltCount; bi++) {
+            var beadPt = polar(beadR, -90 + (360 / boltCount) * bi);
+            circlePx(
+              beadPt,
+              Math.max(0.8, outerR * 0.014),
+              'rgba(236,240,246,' + a(0.16) + ')',
+              'rgba(0,0,0,' + a(0.10) + ')',
+              0.6
+            );
+          }
+
+          for (var si = 0; si < slotCount; si++) {
+            var baseDeg = -90 + (360 / slotCount) * si;
+            var halfDeg = 10;
+            var spokePts = [
+              polar(spokeInnerR, baseDeg - halfDeg * 0.42),
+              polar(spokeOuterR, baseDeg - halfDeg),
+              polar(spokeOuterR, baseDeg + halfDeg),
+              polar(spokeInnerR, baseDeg + halfDeg * 0.42)
+            ];
+            polyFill(
+              spokePts,
+              'rgba(234,238,244,' + a(0.060) + ')',
+              'rgba(246,248,252,' + a(0.035) + ')',
+              0.7
+            );
+            linePx(
+              polar(spokeInnerR, baseDeg),
+              polar(spokeOuterR * 0.98, baseDeg),
+              'rgba(255,255,255,' + a(0.050) + ')',
+              Math.max(1.0, rimR * 0.022),
+              null,
+              'round'
+            );
+          }
+
+          circlePx(center, hubR, 'url(#' + hubGradId + ')', 'rgba(236,240,246,' + a(0.14) + ')', 0.8);
+          circlePx(center, hubR * 0.62, 'none', 'rgba(248,250,254,' + a(0.06) + ')', 0.6);
+          circlePx(center, boreR, 'rgba(20,24,30,' + a(0.52) + ')', 'rgba(255,255,255,' + a(0.08) + ')', 0.7);
+
+          for (var li = 0; li < 5; li++) {
+            var lugPt = polar(boltCircleR, -90 + li * 72);
+            circlePx(
+              lugPt,
+              Math.max(0.9, hubR * 0.16),
+              'rgba(238,242,248,' + a(0.22) + ')',
+              'rgba(0,0,0,' + a(0.10) + ')',
+              0.6
+            );
+          }
+        }
+        setLayer('labels', 'orientation');
+        var rearPx = sc(0, 0);
+        var frontPx = sc(wb, 0);
+        textPx(frontPx.x, frontPx.y - 14, 'FRONT', 'rgba(180,186,200,0.22)', 8, 400, 'middle', 'letter-spacing="0.08em"');
+        textPx(rearPx.x, rearPx.y - 14, 'REAR', 'rgba(180,186,200,0.22)', 8, 400, 'middle', 'letter-spacing="0.08em"');
+
+        setLayer('ground', 'baseline');
+        line(minY, 0, maxY, 0, 'rgba(180,186,200,0.18)', 1);
+        var hatchLeft = Math.min(frontPx.x, rearPx.x);
+        var hatchRight = Math.max(frontPx.x, rearPx.x);
+        var hStep = Math.max(14, (hatchRight - hatchLeft + 60) / 14);
+        for (var hx = hatchLeft - hStep * 3; hx <= hatchRight + hStep * 3; hx += hStep) {
+          linePx({ x: hx + 2, y: rearPx.y + 2 }, { x: hx - 7, y: rearPx.y + 11 }, 'rgba(180,186,200,0.06)', 0.8);
+        }
+
+        setLayer('construction', 'guides');
+        if (d.cg0 && wb) {
+          line(0, 0, wb, d.cg0.z, 'rgba(94,212,200,0.10)', 1, [6, 8]);
+          setLayer('labels', 'guides');
+          lbl(wb * 0.70, d.cg0.z * 0.70, '100%', 'rgba(94,212,200,0.35)', 3, -8);
+          setLayer('construction', 'guides');
+        }
+        if (d.ic && Math.abs(d.ic.y) > 0.5) {
+          var asSlope = d.ic.z / d.ic.y;
+          line(0, 0, maxY, asSlope * maxY, 'rgba(163,255,76,0.18)', 1.2, [9, 7]);
+        }
+
+        setLayer('ground', 'wheels');
+        if (rr > 0) {
+          drawGhostWheel(0, rr, 15, { opacity: 0.95, slotCount: 5, boltCount: 14 });
+        }
+        if (fr > 0) {
+          drawGhostWheel(wb, fr, 15, { opacity: 0.48, slotCount: 5, boltCount: 10 });
+        }
+
+        setLayer('hardware', 'plates');
+        var primaryUcPx = gPrimary.Uc ? sc(gPrimary.Uc.y, gPrimary.Uc.z) : null;
+        var primaryUaPx = gPrimary.Ua ? sc(gPrimary.Ua.y, gPrimary.Ua.z) : null;
+        var primaryLcPx = gPrimary.Lc ? sc(gPrimary.Lc.y, gPrimary.Lc.z) : null;
+        var primaryLaPx = gPrimary.La ? sc(gPrimary.La.y, gPrimary.La.z) : null;
+        var chassisMidX = (primaryUcPx && primaryLcPx) ? (primaryUcPx.x + primaryLcPx.x) * 0.5 : 0;
+        var axleMidX = (primaryUaPx && primaryLaPx) ? (primaryUaPx.x + primaryLaPx.x) * 0.5 : 0;
+        var chassisOuterDir = chassisMidX >= axleMidX ? 1 : -1;
+        var axleOuterDir = axleMidX >= chassisMidX ? 1 : -1;
+        var pinionPx = d.dsTo ? sc(d.dsTo.y, d.dsTo.z) : null;
+        if (!pinionPx && primaryUaPx && primaryLaPx) {
+          pinionPx = {
+            x: (primaryUaPx.x + primaryLaPx.x) * 0.5 + axleOuterDir * 10,
+            y: (primaryUaPx.y + primaryLaPx.y) * 0.5 - 2
+          };
+        }
+        var wheelAxlePx = sc(0, rr);
+
+        setLayer('construction', 'ghost-mounts');
+        drawGhostChassisMount(primaryUcPx, primaryLcPx, chassisOuterDir);
+        drawGhostAxleMount(pinionPx || wheelAxlePx, primaryUaPx, primaryLaPx, axleOuterDir);
+
+        // Secondary side bars intentionally not drawn
+        setBucket('ghost-links');
+
+        function drawPrimary(g) {
+          if (!g || !g.Uc || !g.Ua || !g.Lc || !g.La) return;
+          var lcP = sc(g.Lc.y, g.Lc.z);
+          var laP = sc(g.La.y, g.La.z);
+          var ucP = sc(g.Uc.y, g.Uc.z);
+          var uaP = sc(g.Ua.y, g.Ua.z);
+
+          var sideIc = (g.ic && g.ic.y != null) ? g.ic : d.ic;
+          if (sideIc) {
+            var icPt = sc(sideIc.y, sideIc.z);
+            linePx(laP, icPt, 'rgba(220,226,234,0.10)', 0.8, [4, 8]);
+            linePx(uaP, icPt, 'rgba(220,226,234,0.10)', 0.8, [4, 8]);
+          }
+
+          drawObjArmLinkPx(lcP, laP, {
+            label: g.lowerDeg != null ? parseFloat(g.lowerDeg).toFixed(1) + '\u00b0' : null
+          });
+          drawObjArmLinkPx(ucP, uaP, {
+            label: g.upperDeg != null ? parseFloat(g.upperDeg).toFixed(1) + '\u00b0' : null
+          });
+
+          tag(g.Lc.y, g.Lc.z, 'Lc', _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), -26, -10);
+          tag(g.La.y, g.La.z, 'La', _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), 10, 16);
+          tag(g.Uc.y, g.Uc.z, 'Uc', _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), -26, -10);
+          tag(g.Ua.y, g.Ua.z, 'Ua', _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), 10, 16);
+        }
+        setBucket('primary-links');
+        drawPrimary(gPrimary);
+
+        if (d.dsFrom && d.dsTo) {
+          setBucket('driveline');
+          line(d.dsFrom.y, d.dsFrom.z, d.dsTo.y, d.dsTo.z, 'rgba(40,44,56,0.85)', 4.5);
+          line(d.dsFrom.y, d.dsFrom.z, d.dsTo.y, d.dsTo.z, 'rgba(140,146,160,0.40)', 1.5);
+          dot(d.dsFrom.y, d.dsFrom.z, 2.5, 'rgba(140,146,160,0.55)', null);
+          dot(d.dsTo.y, d.dsTo.z, 2.5, 'rgba(140,146,160,0.55)', null);
+        }
+
+        setLayer('overlay', 'markers');
+        if (d.ic) {
+          var icVis = (d.ic.y >= minY && d.ic.y <= maxY && d.ic.z >= minZ && d.ic.z <= maxZ);
+          if (icVis) {
+            var icP = sc(d.ic.y, d.ic.z);
+            circlePx(icP, 6, null, 'rgba(94,212,200,0.55)', 1.2, 'filter="url(#' + uid + '-ic-glow)"');
+            circlePx(icP, 2.5, '#5ED4C8');
+            setLayer('labels', 'markers');
+            textPx(icP.x + 8, icP.y - 12, 'IC', 'rgba(94,212,200,0.65)', 8.5, 400, 'start');
+            setLayer('overlay', 'markers');
+          }
+        }
+
+        if (d.cg0) {
+          setLayer('construction', 'cog-guide');
+          line(d.cg0.y, 0, d.cg0.y, d.cg0.z, 'rgba(180,186,200,0.08)', 0.8, [3, 6]);
+          setLayer('overlay', 'markers');
+          dot(d.cg0.y, d.cg0.z, 7, null, 'rgba(180,186,200,0.20)', 1.2);
+          dot(d.cg0.y, d.cg0.z, 2.5, 'rgba(220,224,234,0.70)', null);
+          var cgPx = sc(d.cg0.y, d.cg0.z);
+          linePx({ x: cgPx.x - 12, y: cgPx.y }, { x: cgPx.x - 9, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
+          linePx({ x: cgPx.x + 9, y: cgPx.y }, { x: cgPx.x + 12, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
+          linePx({ x: cgPx.x, y: cgPx.y - 12 }, { x: cgPx.x, y: cgPx.y - 9 }, 'rgba(180,186,200,0.18)', 0.8);
+          linePx({ x: cgPx.x, y: cgPx.y + 9 }, { x: cgPx.x, y: cgPx.y + 12 }, 'rgba(180,186,200,0.18)', 0.8);
+          setLayer('labels', 'markers');
+          textPx(cgPx.x + 10, cgPx.y - 12, 'CoG', 'rgba(180,186,200,0.45)', 8.5, 400, 'start');
+        }
+
+        setLayer('hud', 'panel');
+        var hudW = 148, hudH = 56;
+        var hudX = W - hudW - 12, hudY = H - hudH - 12;
+        rectPx(hudX, hudY, hudW, hudH, 6, _cssVar('--canvas-hud', 'rgba(30,30,30,0.90)'), 'rgba(255,255,255,0.06)', 1);
+        linePx({ x: hudX + 12, y: hudY }, { x: hudX + hudW - 12, y: hudY }, 'rgba(163,255,76,0.12)', 1);
+        if ($scope.hasNum(d.antiSquatPct)) {
+          textPx(hudX + hudW - 10, hudY + 28, $scope.fmt0(d.antiSquatPct) + '%', '#A3FF4C', 22, 700, 'end', 'filter="url(#' + uid + '-hud-glow)"');
+        } else {
+          textPx(hudX + hudW - 10, hudY + 28, '\u2014', 'rgba(180,186,200,0.20)', 22, 700, 'end');
+        }
+        textPx(hudX + hudW - 10, hudY + 40, 'ANTI-SQUAT', 'rgba(180,186,200,0.40)', 7.5, 400, 'end');
+        textPx(hudX + hudW - 10, hudY + 52, 'IC · ' + $scope.fmtLen(d.icLengthIn), 'rgba(180,186,200,0.40)', 7.5, 400, 'end');
+
+        _endGeoSvgFrame(scene);
+      }
+
+      function _drawGeometry(canvas) {
+        if (!canvas) return;
+        _drawGeometrySvg(canvas);
+      }
+
+      function _drawLoggedSignalsPlot(canvas) {
+        var rows = _asArray($scope.logState.rows);
+        var enabledChs = $scope.logSignals.filter(function(c) { return c.enabled; });
+        var ctx = canvas.getContext('2d');
+        var dpr = canvas._dpr  || 1;
+        var W   = canvas._logW || canvas.clientWidth  || canvas.width;
+        var H   = canvas._logH || canvas.clientHeight || canvas.height;
+        if (!W || !H) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        ctx.clearRect(0, 0, W, H);
+        _logPlotView.info = null;
+
+        if (rows.length < 2 || !enabledChs.length) {
+          ctx.fillStyle = 'rgba(200,200,200,0.30)';
+          ctx.font = '11px "Segoe UI",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText($scope.logState.active ? 'Recording log...' : 'Press Start to begin recording.', W / 2, H / 2);
+          return;
+        }
+
+        var pad = { t: 30, r: 16, b: 30, l: 50 };
+        var pw = W - pad.l - pad.r;
+        var ph = H - pad.t - pad.b;
+        var n  = rows.length;
+        var axisMode = ($scope.logOptions && $scope.logOptions.xAxisMode) || 'time';
+
+        function toSpeedAxis(ms) {
+          if (ms === null || ms === undefined || isNaN(ms)) return null;
+          return $scope.useMetric ? Math.abs(ms) * 3.6 : Math.abs(ms) * 2.23694;
+        }
+
+        function toDistanceAxis(m) {
+          if (m === null || m === undefined || isNaN(m)) return null;
+          return $scope.useMetric ? m : m * 3.28084;
+        }
+
+        function axisValue(row) {
+          if (!row) return null;
+          if (axisMode === 'speed') return toSpeedAxis(row.speed_mps);
+          if (axisMode === 'rpm') return row.engineRpm !== undefined ? parseFloat(row.engineRpm) : null;
+          if (axisMode === 'distance') return toDistanceAxis(row.distance_m);
+          return row.t !== undefined ? parseFloat(row.t) : null;
+        }
+
+        function axisLabel() {
+          if (axisMode === 'speed') return 'SPEED';
+          if (axisMode === 'rpm') return 'RPM';
+          if (axisMode === 'distance') return 'DISTANCE';
+          return 'TIME';
+        }
+
+        function axisValueLabel(v) {
+          if (v === null || v === undefined || isNaN(v)) return 'n/a';
+          if (axisMode === 'speed') return v.toFixed(1) + ($scope.useMetric ? ' km/h' : ' mph');
+          if (axisMode === 'rpm') return v.toFixed(0) + ' rpm';
+          if (axisMode === 'distance') return v.toFixed(1) + ($scope.useMetric ? ' m' : ' ft');
+          return v.toFixed(1) + ' s';
+        }
+
+        var xVals = rows.map(axisValue);
+        var finiteX = xVals.filter(function(v) { return v !== null && v !== undefined && isFinite(v); });
+        if (finiteX.length < 2) {
+          ctx.fillStyle = 'rgba(200,200,200,0.30)';
+          ctx.font = '11px "Segoe UI",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Selected x-axis has no data yet.', W / 2, H / 2);
+          return;
+        }
+
+        var xMin = Math.min.apply(null, finiteX);
+        var xMax = Math.max.apply(null, finiteX);
+        if (Math.abs(xMax - xMin) < 1e-9) xMax = xMin + 1;
+        var fullRange = Math.max(1e-9, xMax - xMin);
+
+        _logPlotView.zoom = _clamp(_logPlotView.zoom || 1, 1, 120);
+        if (_logPlotView.zoom <= 1.000001) _logPlotView.offset = 0;
+
+        var viewRange = Math.min(fullRange, Math.max(fullRange / _logPlotView.zoom, 1e-9));
+        var maxLeft = Math.max(0, fullRange - viewRange);
+        _logPlotView.offset = maxLeft <= 1e-9 ? 0 : _clamp(_logPlotView.offset || 0, 0, 1);
+        var viewMin = xMin + _logPlotView.offset * maxLeft;
+        var viewMax = viewMin + viewRange;
+
+        function isVisibleX(xv) {
+          return xv !== null && xv !== undefined && isFinite(xv) && xv >= viewMin && xv <= viewMax;
+        }
+
+        function plotXValue(xv) {
+          if (xv === null || xv === undefined || !isFinite(xv)) return null;
+          return pad.l + ((xv - viewMin) / Math.max(1e-9, viewRange)) * pw;
+        }
+
+        function findTimelineRow(targetDistanceM) {
+          var foundIndex = -1;
+          var lastIndex = -1;
+          var lastDistance = null;
+          for (var i = 0; i < n; i++) {
+            var distanceM = parseFloat(rows[i].distance_m);
+            if (!isFinite(distanceM)) continue;
+            lastIndex = i;
+            lastDistance = distanceM;
+            if (foundIndex < 0 && distanceM >= targetDistanceM) {
+              foundIndex = i;
+              break;
+            }
+          }
+          if (foundIndex >= 0) return foundIndex;
+          if (lastIndex >= 0 && lastDistance !== null && Math.abs(lastDistance - targetDistanceM) <= 0.75) {
+            return lastIndex;
+          }
+          return -1;
+        }
+
+        function collectTimelineMarkers() {
+          var markers = _asArray($scope.logTimelineMarkers).filter(function(marker) {
+            return !!(marker && marker.enabled);
+          });
+          var visible = [];
+          for (var i = 0; i < markers.length; i++) {
+            var marker = markers[i];
+            var rowIndex = findTimelineRow(marker.distanceM);
+            if (rowIndex < 0) continue;
+            var xv = xVals[rowIndex];
+            if (!isVisibleX(xv)) continue;
+            var px = plotXValue(xv);
+            if (px === null) continue;
+            visible.push({
+              key: marker.key,
+              label: marker.label,
+              plotLabel: String(marker.label).replace(/\s+/g, '').toUpperCase(),
+              rowIndex: rowIndex,
+              xValue: xv,
+              x: px
+            });
+          }
+          return visible;
+        }
+
+        var channelRanges = {};
+        var hasVisibleSignalData = false;
+        enabledChs.forEach(function(ch) {
+          var mn = Infinity;
+          var mx = -Infinity;
+          var count = 0;
+          for (var i = 0; i < n; i++) {
+            var xv = xVals[i];
+            var v = rows[i][ch.key];
+            if (!isVisibleX(xv) || v === null || v === undefined || isNaN(v)) continue;
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+            count++;
+          }
+          if (!count) return;
+          var rng = mx - mn;
+          if (Math.abs(rng) < 1e-9) {
+            mn -= 0.5;
+            mx += 0.5;
+          } else {
+            mn -= rng * 0.08;
+            mx += rng * 0.08;
+          }
+          channelRanges[ch.key] = { min: mn, max: mx, range: Math.max(1e-9, mx - mn), count: count };
+          hasVisibleSignalData = true;
+        });
+
+        _logPlotView.info = {
+          plotLeft: pad.l,
+          plotRight: pad.l + pw,
+          plotTop: pad.t,
+          plotBottom: pad.t + ph,
+          plotWidth: pw,
+          plotHeight: ph,
+          fullMin: xMin,
+          fullMax: xMax,
+          viewMin: viewMin,
+          viewMax: viewMax,
+          viewRange: viewRange,
+          xVals: xVals,
+          axisMode: axisMode,
+          axisName: axisLabel(),
+          axisValueLabel: axisValueLabel,
+          channelRanges: channelRanges
+        };
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+        ctx.lineWidth = 1;
+        for (var gy = 1; gy <= 3; gy++) {
+          var yy = pad.t + (gy / 4) * ph;
+          ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(pad.l + pw, yy); ctx.stroke();
+        }
+        for (var gx = 1; gx <= 4; gx++) {
+          var xx = pad.l + (gx / 5) * pw;
+          ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, pad.t + ph); ctx.stroke();
+        }
+        ctx.restore();
+
+        var timelineMarkers = collectTimelineMarkers();
+        if (timelineMarkers.length) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(pad.l - 12, pad.t, pw + 12, ph);
+          ctx.clip();
+          timelineMarkers.forEach(function(marker) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(236,240,245,0.15)';
+            ctx.lineWidth = 0.9;
+            ctx.setLineDash([3, 5]);
+            ctx.beginPath();
+            ctx.moveTo(marker.x, pad.t);
+            ctx.lineTo(marker.x, pad.t + ph);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(246,248,252,0.24)';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(marker.x, pad.t);
+            ctx.lineTo(marker.x, pad.t + 8);
+            ctx.stroke();
+            ctx.restore();
+          });
+          ctx.restore();
+        }
+
+        if (!hasVisibleSignalData) {
+          ctx.fillStyle = 'rgba(200,200,200,0.30)';
+          ctx.font = '11px "Segoe UI",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(_logPlotView.zoom > 1.000001 ? 'No enabled signal data in this zoom window.' : 'Enabled signals have no drawable data yet.', W / 2, H / 2);
+          ctx.fillStyle = 'rgba(180,186,196,0.36)';
+          ctx.font = '7px "Segoe UI",system-ui,sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
+          ctx.textAlign = 'center';
+          ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 18);
+          ctx.textAlign = 'right';
+          ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
+          ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
+          return;
+        }
+
+        enabledChs.forEach(function(ch, ci) {
+          var rangeData = channelRanges[ch.key];
+          if (!rangeData) return;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(pad.l - 12, pad.t, pw + 12, ph);
+          ctx.clip();
+
+          ctx.beginPath();
+          var first = true;
+          for (var i = 0; i < n; i++) {
+            var v = rows[i][ch.key];
+            var px = plotXValue(xVals[i]);
+            if (v === null || v === undefined || isNaN(v) || px === null) { first = true; continue; }
+            var py = pad.t + ph - ((v - rangeData.min) / rangeData.range) * ph;
+            if (first) {
+              ctx.moveTo(Math.max(pad.l - 10, px - 10), py);
+              ctx.lineTo(px, py);
+              first = false;
+            }
+            else        { ctx.lineTo(px, py); }
+          }
+
+          ctx.shadowColor = ch.color;
+          ctx.shadowBlur  = ci === 0 ? 2 : 1;
+          ctx.strokeStyle = ch.color;
+          ctx.lineWidth   = ci === 0 ? 1.2 : 0.95;
+          ctx.lineJoin    = 'round';
+          ctx.lineCap     = 'round';
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        enabledChs.forEach(function(ch) {
+          var rangeData = channelRanges[ch.key];
+          if (!rangeData) return;
+          for (var i = n - 1; i >= 0; i--) {
+            var xv = xVals[i];
+            var v = rows[i][ch.key];
+            if (!isVisibleX(xv) || v === null || v === undefined || isNaN(v)) continue;
+            var dotX = plotXValue(xv);
+            var dotY = pad.t + ph - ((v - rangeData.min) / rangeData.range) * ph;
+            if (dotX === null) break;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, 1.8, 0, Math.PI * 2);
+            ctx.fillStyle = ch.color;
+            ctx.fill();
+            ctx.restore();
+            break;
+          }
+        });
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad.l - 12, pad.t, pw + 12, ph);
+        ctx.clip();
+        ctx.globalCompositeOperation = 'destination-in';
+        var fadeMask = ctx.createLinearGradient(pad.l - 14, 0, pad.l + pw, 0);
+        var leftFadeNorm = _clamp(36 / Math.max(1, pw), 0.045, 0.09);
+        fadeMask.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+        fadeMask.addColorStop(leftFadeNorm * 0.28, 'rgba(255,255,255,0.10)');
+        fadeMask.addColorStop(leftFadeNorm * 0.62, 'rgba(255,255,255,0.54)');
+        fadeMask.addColorStop(leftFadeNorm, 'rgba(255,255,255,0.98)');
+        fadeMask.addColorStop(1.00, 'rgba(255,255,255,0.98)');
+        ctx.fillStyle = fadeMask;
+        ctx.fillRect(pad.l - 12, pad.t, pw + 12, ph);
+        ctx.restore();
+
+        var hoverInfo = null;
+        if (_logPlotView.hoverInside) {
+          var bestIdx = -1;
+          var bestPx = 0;
+          var bestDist = Infinity;
+          for (var hi = 0; hi < n; hi++) {
+            var hxv = xVals[hi];
+            if (!isVisibleX(hxv)) continue;
+            var hpx = plotXValue(hxv);
+            if (hpx === null) continue;
+            var dist = Math.abs(hpx - _logPlotView.hoverX);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = hi;
+              bestPx = hpx;
+            }
+          }
+          if (bestIdx >= 0) {
+            hoverInfo = {
+              index: bestIdx,
+              row: rows[bestIdx],
+              xValue: xVals[bestIdx],
+              x: bestPx
+            };
+          }
+        }
+
+        if (hoverInfo) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(226,232,240,0.12)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 5]);
+          ctx.beginPath();
+          ctx.moveTo(hoverInfo.x, pad.t);
+          ctx.lineTo(hoverInfo.x, pad.t + ph);
+          ctx.stroke();
+          ctx.restore();
+
+          enabledChs.forEach(function(ch) {
+            var rangeData = channelRanges[ch.key];
+            var v = hoverInfo.row[ch.key];
+            if (!rangeData || v === null || v === undefined || isNaN(v)) return;
+            var py = pad.t + ph - ((v - rangeData.min) / rangeData.range) * ph;
+            if (py < pad.t - 4 || py > pad.t + ph + 4) return;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(hoverInfo.x, py, 2.6, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(228,234,241,0.22)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(hoverInfo.x, py, 1.2, 0, Math.PI * 2);
+            ctx.fillStyle = ch.color;
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+        ctx.lineWidth   = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(pad.l, pad.t);
+        ctx.lineTo(pad.l, pad.t + ph);
+        ctx.lineTo(pad.l + pw, pad.t + ph);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(180,186,196,0.36)';
+        ctx.font = '7px "Segoe UI",system-ui,sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
+        ctx.textAlign = 'center';
+        ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 18);
+        ctx.textAlign = 'right';
+        ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
+        ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
+
+        if (timelineMarkers.length) {
+          ctx.save();
+          ctx.font = '7px "Segoe UI",system-ui,sans-serif';
+          ctx.fillStyle = 'rgba(234,238,244,0.44)';
+          ctx.textAlign = 'center';
+          timelineMarkers.forEach(function(marker) {
+            var tx = _clamp(marker.x, pad.l + 12, pad.l + pw - 12);
+            ctx.fillText(marker.plotLabel, tx, pad.t - 10);
+          });
+          ctx.restore();
+        }
+
+        if (hoverInfo) {
+          var metaLines = [{
+            kind: 'meta',
+            label: axisLabel(),
+            value: axisValueLabel(hoverInfo.xValue)
+          }];
+          if (axisMode !== 'time' && hoverInfo.row && hoverInfo.row.t !== undefined && hoverInfo.row.t !== null && !isNaN(hoverInfo.row.t)) {
+            metaLines.push({
+              kind: 'meta',
+              label: 'Time',
+              value: parseFloat(hoverInfo.row.t).toFixed(2) + ' s'
+            });
+          }
+
+          var signalLines = [];
+          enabledChs.forEach(function(ch) {
+            var v = hoverInfo.row[ch.key];
+            if (v === null || v === undefined || v === '') return;
+            if (ch.fmt !== 'gear' && isNaN(v)) return;
+            signalLines.push({
+              kind: 'signal',
+              color: ch.color,
+              label: ch.label,
+              value: $scope.fmtLogSignalValue(ch, v)
+            });
+          });
+
+          var maxSignalLines = _clamp(Math.floor((ph - 64) / 13), 4, 9);
+          var tooltipLines = metaLines.concat(signalLines.slice(0, maxSignalLines));
+          if (signalLines.length > maxSignalLines) {
+            tooltipLines.push({
+              kind: 'meta',
+              label: 'More',
+              value: '+' + (signalLines.length - maxSignalLines)
+            });
+          }
+
+          var lineH = 13;
+          var boxPadX = 10;
+          var boxPadY = 8;
+          var swatchGap = 12;
+          var boxW = 0;
+          ctx.save();
+          tooltipLines.forEach(function(line, idx) {
+            ctx.font = idx === 0 ? '600 9.5px "Segoe UI",system-ui,sans-serif' : '9px "Segoe UI",system-ui,sans-serif';
+            var rowW = ctx.measureText(line.label).width;
+            if (line.kind === 'signal') rowW += swatchGap;
+            if (line.value) rowW += 14 + ctx.measureText(line.value).width;
+            if (rowW > boxW) boxW = rowW;
+          });
+          boxW += boxPadX * 2;
+          var boxH = boxPadY * 2 + tooltipLines.length * lineH + 6;
+          var boxX = pad.l + pw - boxW - 12;
+          var boxY = pad.t + 10;
+
+          ctx.fillStyle = 'rgba(18,22,28,0.92)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+          ctx.lineWidth = 1;
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            ctx.strokeRect(boxX, boxY, boxW, boxH);
+          }
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+          ctx.beginPath();
+          ctx.moveTo(boxX + 1, boxY + boxPadY + 11);
+          ctx.lineTo(boxX + boxW - 1, boxY + boxPadY + 11);
+          ctx.stroke();
+
+          var textY = boxY + boxPadY + 9;
+          tooltipLines.forEach(function(line, idx) {
+            var textX = boxX + boxPadX;
+            ctx.font = idx === 0 ? '600 9.5px "Segoe UI",system-ui,sans-serif' : '9px "Segoe UI",system-ui,sans-serif';
+            if (line.kind === 'signal') {
+              ctx.fillStyle = line.color;
+              ctx.fillRect(textX, textY - 5, 7, 1.5);
+              textX += swatchGap;
+              ctx.fillStyle = 'rgba(220,226,236,0.80)';
+            } else if (idx === 0) {
+              ctx.fillStyle = 'rgba(242,246,250,0.92)';
+            } else {
+              ctx.fillStyle = 'rgba(178,186,198,0.66)';
+            }
+            ctx.textAlign = 'left';
+            ctx.fillText(idx === 0 ? line.label.toUpperCase() : line.label, textX, textY);
+            if (line.value) {
+              ctx.textAlign = 'right';
+              ctx.fillStyle = idx === 0 ? 'rgba(242,246,250,0.92)' : 'rgba(228,234,241,0.84)';
+              ctx.fillText(line.value, boxX + boxW - boxPadX, textY);
+            }
+            textY += lineH;
+          });
+          ctx.restore();
+        }
+      }
+
+      $scope.$on('$destroy', function() {
+        if (window._fourlinkCadInvoke) delete window._fourlinkCadInvoke;
+        if (window._fourlinkCadPointer) delete window._fourlinkCadPointer;
+        if (window._fourlinkCadPointerAttr) delete window._fourlinkCadPointerAttr;
+      });
+
+    }] // end controller
+  }; // end return
+}]); // end directive
