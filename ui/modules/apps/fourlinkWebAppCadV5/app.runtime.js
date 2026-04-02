@@ -1691,15 +1691,22 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           linePx(guideA, guideB, _cssVar('--cad-centerline', 'rgba(155,164,177,0.20)'), 1, [4, 7], 'round');
 
           var asset = _flObjArmAsset;
-          var bodyPx = Math.max(4.4, asset.bodyOdIn * scale);
-          var heightScale = bodyPx / asset.srcHeight;
+          var srcLeftHoleX = (asset.srcLeftHoleX != null ? asset.srcLeftHoleX : (asset.srcHoleOffset || 0));
+          var srcRightHoleX = (asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0)));
+          // heightScale from 30mm OD constraint
+          var hsFromOD = Math.max(4.4, asset.bodyOdIn * scale) / asset.srcHeight;
+          // heightScale from arm length: ensure end caps always fit (leave 6px for tube mid)
+          var endConsSrc = asset.srcLeftW + srcRightHoleX - srcLeftHoleX;
+          var hsFromLen = Math.max(1e-6, (seg.len - 6) / endConsSrc);
+          var heightScale = Math.min(hsFromOD, hsFromLen);
+          var bodyPx = heightScale * asset.srcHeight;
           var imageH = (asset.srcTotalHeight || asset.srcHeight) * heightScale;
           var bodyCenterPx = (asset.srcBodyCenterY != null ? asset.srcBodyCenterY : ((asset.srcTotalHeight || asset.srcHeight) * 0.5)) * heightScale;
           var leftW = asset.srcLeftW * heightScale;
           var rightW = asset.srcRightW * heightScale;
-          var leftHoleX = ((asset.srcLeftHoleX != null ? asset.srcLeftHoleX : asset.srcHoleOffset) || 0) * heightScale;
-          var rightHoleX = ((asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0))) || 0) * heightScale;
-          var midW = Math.max(8, seg.len + leftHoleX - leftW - rightHoleX);
+          var leftHoleX = srcLeftHoleX * heightScale;
+          var rightHoleX = srcRightHoleX * heightScale;
+          var midW = Math.max(1, seg.len + leftHoleX - leftW - rightHoleX);
           var leftEdge = {
             x: a.x - seg.ux * leftHoleX,
             y: a.y - seg.uy * leftHoleX
