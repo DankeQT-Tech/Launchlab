@@ -1681,82 +1681,126 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var seg = segInfo(a, b);
           if (seg.len < 8) return;
           var endOpacity = opts.endOpacity == null ? 1 : opts.endOpacity;
-          var midImageOpacity = opts.midImageOpacity == null ? 1 : opts.midImageOpacity;
-          var candyOpacity = opts.candyOpacity == null ? 0 : opts.candyOpacity;
-          var edgeOpacity = opts.edgeOpacity == null ? 0 : opts.edgeOpacity;
-          var lowerEdgeOpacity = opts.lowerEdgeOpacity == null ? edgeOpacity * 0.72 : opts.lowerEdgeOpacity;
+          var bodyOpacity = opts.midImageOpacity == null ? 1 : opts.midImageOpacity;
 
           var guideA = offsetPx(a, -seg.ux, -seg.uy, 12);
           var guideB = offsetPx(b, seg.ux, seg.uy, 12);
           linePx(guideA, guideB, _cssVar('--cad-centerline', 'rgba(155,164,177,0.20)'), 1, [4, 7], 'round');
 
-          var asset = _flObjArmAsset;
-          var srcLeftHoleX = (asset.srcLeftHoleX != null ? asset.srcLeftHoleX : (asset.srcHoleOffset || 0));
-          var srcRightHoleX = (asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0)));
-          // Always use 30mm OD — identical diameter for every arm regardless of length
-          var heightScale = Math.max(4.4, asset.bodyOdIn * scale) / asset.srcHeight;
-          var bodyPx = heightScale * asset.srcHeight;
-          var imageH = (asset.srcTotalHeight || asset.srcHeight) * heightScale;
-          var bodyCenterPx = (asset.srcBodyCenterY != null ? asset.srcBodyCenterY : ((asset.srcTotalHeight || asset.srcHeight) * 0.5)) * heightScale;
-          var leftW = asset.srcLeftW * heightScale;
-          var rightW = asset.srcRightW * heightScale;
-          var leftHoleX = srcLeftHoleX * heightScale;
-          var rightHoleX = srcRightHoleX * heightScale;
-          // Allow negative midW so right end-cap hole always lands on point B
-          var midW = seg.len + leftHoleX - leftW - rightHoleX;
-          var leftEdge = {
-            x: a.x - seg.ux * leftHoleX,
-            y: a.y - seg.uy * leftHoleX
-          };
-          var angleDeg = Math.atan2(seg.uy, seg.ux) * 180 / Math.PI;
-          var transform = 'translate(' + _svgNum(leftEdge.x) + ' ' + _svgNum(leftEdge.y) + ') rotate(' + _svgNum(angleDeg) + ')';
-          var topY = -bodyCenterPx;
-          var tubeInsetA = Math.max(0, leftW - leftHoleX);
-          var tubeInsetB = Math.max(0, rightHoleX);
-          var tubeA = offsetPx(a, seg.ux, seg.uy, tubeInsetA);
-          var tubeB = offsetPx(b, -seg.ux, -seg.uy, tubeInsetB);
-          var candyGradId = gradId('obj-arm-candy');
-          addLinearGradient(candyGradId, leftW, topY, leftW, topY + bodyPx, [
-            ['0%', '#2A050A'],
-            ['15%', '#70111B'],
-            ['48%', '#C9263E'],
-            ['63%', '#F26A7F'],
-            ['82%', '#8B1424'],
-            ['100%', '#250408']
+          var bodyPx = Math.max(4.4, _flObjArmAsset.bodyOdIn * scale);
+          var eyeR = Math.max(5.8, bodyPx * 1.18);
+          var eyeShellR = eyeR + Math.max(1.2, bodyPx * 0.16);
+          var boreR = Math.max(1.9, eyeR * 0.42);
+          var sleeveHalfW = Math.max(bodyPx * 0.50, eyeR * 0.44);
+          var bodyInset = Math.min(seg.len * 0.5, eyeR + Math.max(4.4, bodyPx * 1.08));
+          var sleeveA = offsetPx(a, seg.ux, seg.uy, eyeR * 0.56);
+          var sleeveB = offsetPx(b, -seg.ux, -seg.uy, eyeR * 0.56);
+          var tubeA = offsetPx(a, seg.ux, seg.uy, bodyInset);
+          var tubeB = offsetPx(b, -seg.ux, -seg.uy, bodyInset);
+          var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+
+          var tubeGradId = gradId('obj-arm-body');
+          addLinearGradient(
+            tubeGradId,
+            mid.x + seg.nx * bodyPx * 0.62,
+            mid.y + seg.ny * bodyPx * 0.62,
+            mid.x - seg.nx * bodyPx * 0.62,
+            mid.y - seg.ny * bodyPx * 0.62,
+            [
+              ['0%', 'rgba(118,118,121,0.58)'],
+              ['14%', 'rgba(183,183,186,0.82)'],
+              ['50%', 'rgba(236,236,239,0.96)'],
+              ['86%', 'rgba(184,184,187,0.80)'],
+              ['100%', 'rgba(118,118,121,0.58)']
+            ]
+          );
+          var sleeveGradA = gradId('obj-arm-sleeve-a');
+          addLinearGradient(sleeveGradA, sleeveA.x, sleeveA.y, tubeA.x, tubeA.y, [
+            ['0%', 'rgba(130,136,145,0.96)'],
+            ['58%', 'rgba(214,219,226,0.92)'],
+            ['100%', 'rgba(122,128,137,0.96)']
           ]);
-
-          // Tube backbone: ensures consistent 30mm body between rod-ends
-          // even when end-cap tapers overlap on short arms
-          var tubeGradId = gradId('obj-tube-bg');
-          addLinearGradient(tubeGradId, a.x + seg.nx * bodyPx * 0.5, a.y + seg.ny * bodyPx * 0.5,
-            a.x - seg.nx * bodyPx * 0.5, a.y - seg.ny * bodyPx * 0.5, [
-            ['0%',   'rgba(118,118,121,0.46)'],
-            ['14%',  'rgba(183,183,186,0.74)'],
-            ['50%',  'rgba(236,236,239,0.84)'],
-            ['86%',  'rgba(184,184,187,0.72)'],
-            ['100%', 'rgba(118,118,121,0.46)']
+          var sleeveGradB = gradId('obj-arm-sleeve-b');
+          addLinearGradient(sleeveGradB, sleeveB.x, sleeveB.y, tubeB.x, tubeB.y, [
+            ['0%', 'rgba(130,136,145,0.96)'],
+            ['58%', 'rgba(214,219,226,0.92)'],
+            ['100%', 'rgba(122,128,137,0.96)']
           ]);
-          linePx(a, b, 'url(#' + tubeGradId + ')', bodyPx, null, 'round');
+          var eyeGradA = gradId('obj-arm-eye-a');
+          addRadialGradient(
+            eyeGradA,
+            a.x - seg.ux * eyeR * 0.10 - seg.nx * eyeR * 0.16,
+            a.y - seg.uy * eyeR * 0.10 - seg.ny * eyeR * 0.16,
+            eyeShellR,
+            [
+              ['0%', 'rgba(246,248,251,0.96)'],
+              ['35%', 'rgba(212,216,223,0.94)'],
+              ['74%', 'rgba(118,123,132,0.96)'],
+              ['100%', 'rgba(74,78,86,0.98)']
+            ],
+            a.x - seg.ux * eyeR * 0.26 - seg.nx * eyeR * 0.22,
+            a.y - seg.uy * eyeR * 0.26 - seg.ny * eyeR * 0.22
+          );
+          var eyeGradB = gradId('obj-arm-eye-b');
+          addRadialGradient(
+            eyeGradB,
+            b.x + seg.ux * eyeR * 0.10 - seg.nx * eyeR * 0.16,
+            b.y + seg.uy * eyeR * 0.10 - seg.ny * eyeR * 0.16,
+            eyeShellR,
+            [
+              ['0%', 'rgba(246,248,251,0.96)'],
+              ['35%', 'rgba(212,216,223,0.94)'],
+              ['74%', 'rgba(118,123,132,0.96)'],
+              ['100%', 'rgba(74,78,86,0.98)']
+            ],
+            b.x + seg.ux * eyeR * 0.26 - seg.nx * eyeR * 0.22,
+            b.y + seg.uy * eyeR * 0.26 - seg.ny * eyeR * 0.22
+          );
 
-          usePx(asset.leftHref, 0, topY, leftW, imageH, { transform: transform, opacity: String(endOpacity) });
-          usePx(asset.midHref, leftW, topY, midW, imageH, { transform: transform, opacity: String(midImageOpacity) });
-          if ((asset.hasCandyOverlay !== false) && candyOpacity > 0.001) {
-            rectPx(leftW, -bodyPx * 0.5, midW, bodyPx, bodyPx * 0.44, 'url(#' + candyGradId + ')', null, null, {
-              transform: transform,
-              opacity: String(candyOpacity)
-            });
-          }
-          usePx(asset.rightHref, leftW + midW, topY, rightW, imageH, { transform: transform, opacity: String(endOpacity) });
+          linePx(a, b, 'rgba(0,0,0,0.18)', bodyPx + 4.2, null, 'round', 'filter="url(#' + uid + '-link-shadow)"');
+          linePx(tubeA, tubeB, 'url(#' + tubeGradId + ')', bodyPx, null, 'round', { opacity: String(bodyOpacity) });
+          linePx(
+            offsetPx(tubeA, seg.nx, seg.ny, -bodyPx * 0.17),
+            offsetPx(tubeB, seg.nx, seg.ny, -bodyPx * 0.17),
+            'rgba(255,255,255,0.34)',
+            Math.max(0.9, bodyPx * 0.10),
+            null,
+            'round',
+            { opacity: String(bodyOpacity) }
+          );
+          linePx(
+            offsetPx(tubeA, seg.nx, seg.ny, bodyPx * 0.19),
+            offsetPx(tubeB, seg.nx, seg.ny, bodyPx * 0.19),
+            'rgba(54,58,66,0.30)',
+            Math.max(0.9, bodyPx * 0.12),
+            null,
+            'round',
+            { opacity: String(bodyOpacity) }
+          );
 
-          var upperEdgeA = offsetPx(tubeA, seg.nx, seg.ny, -bodyPx * 0.27);
-          var upperEdgeB = offsetPx(tubeB, seg.nx, seg.ny, -bodyPx * 0.27);
-          var lowerEdgeA = offsetPx(tubeA, seg.nx, seg.ny, bodyPx * 0.27);
-          var lowerEdgeB = offsetPx(tubeB, seg.nx, seg.ny, bodyPx * 0.27);
-          var edgeW = Math.max(0.55, bodyPx * 0.032);
-          if (asset.drawEdgeLines !== false && edgeOpacity > 0.001) {
-            linePx(upperEdgeA, upperEdgeB, 'rgba(255,226,232,' + edgeOpacity + ')', edgeW, null, 'round');
-            linePx(lowerEdgeA, lowerEdgeB, 'rgba(40,5,9,' + lowerEdgeOpacity + ')', edgeW, null, 'round');
-          }
+          polyFill([
+            offsetPx(sleeveA, seg.nx, seg.ny, sleeveHalfW),
+            offsetPx(tubeA, seg.nx, seg.ny, bodyPx * 0.50),
+            offsetPx(tubeA, -seg.nx, -seg.ny, bodyPx * 0.50),
+            offsetPx(sleeveA, -seg.nx, -seg.ny, sleeveHalfW)
+          ], 'url(#' + sleeveGradA + ')', 'rgba(244,246,250,0.18)', 0.9, { opacity: String(endOpacity) });
+          polyFill([
+            offsetPx(sleeveB, seg.nx, seg.ny, sleeveHalfW),
+            offsetPx(tubeB, seg.nx, seg.ny, bodyPx * 0.50),
+            offsetPx(tubeB, -seg.nx, -seg.ny, bodyPx * 0.50),
+            offsetPx(sleeveB, -seg.nx, -seg.ny, sleeveHalfW)
+          ], 'url(#' + sleeveGradB + ')', 'rgba(244,246,250,0.16)', 0.9, { opacity: String(endOpacity) });
+
+          circlePx(a, eyeShellR + 1.0, 'rgba(0,0,0,0.14)', null, null, { opacity: String(endOpacity) });
+          circlePx(b, eyeShellR + 1.0, 'rgba(0,0,0,0.14)', null, null, { opacity: String(endOpacity) });
+          circlePx(a, eyeShellR, 'url(#' + eyeGradA + ')', 'rgba(248,250,253,0.22)', 1.0, { opacity: String(endOpacity) });
+          circlePx(b, eyeShellR, 'url(#' + eyeGradB + ')', 'rgba(248,250,253,0.22)', 1.0, { opacity: String(endOpacity) });
+          circlePx(a, eyeR * 0.84, 'none', 'rgba(255,255,255,0.16)', 0.9, { opacity: String(endOpacity) });
+          circlePx(b, eyeR * 0.84, 'none', 'rgba(255,255,255,0.16)', 0.9, { opacity: String(endOpacity) });
+          circlePx(a, boreR, 'rgba(22,26,32,0.92)', 'rgba(255,255,255,0.10)', 0.8, { opacity: String(endOpacity) });
+          circlePx(b, boreR, 'rgba(22,26,32,0.92)', 'rgba(255,255,255,0.10)', 0.8, { opacity: String(endOpacity) });
+          circlePx(offsetPx(a, -seg.ux, -seg.uy, eyeR * 0.18), Math.max(0.8, eyeR * 0.13), 'rgba(255,255,255,0.14)', null, null, { opacity: String(endOpacity) });
+          circlePx(offsetPx(b, seg.ux, seg.uy, eyeR * 0.18), Math.max(0.8, eyeR * 0.13), 'rgba(255,255,255,0.14)', null, null, { opacity: String(endOpacity) });
 
           if (opts.label) {
             var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
