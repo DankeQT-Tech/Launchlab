@@ -10,11 +10,11 @@ var _flObjArmAsset = {
   srcHeight: 82,
   srcTotalHeight: 190,
   srcBodyCenterY: 96,
-  srcLeftW: 311,
+  srcLeftW: 260,
   srcMidW: 713,
-  srcRightW: 312,
+  srcRightW: 260,
   srcLeftHoleX: 90,
-  srcRightHoleX: 222,
+  srcRightHoleX: 170,
   bodyOdIn: 30 / 25.4,
   hasCandyOverlay: false,
   drawEdgeLines: false
@@ -1680,73 +1680,68 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           opts = opts || {};
           var seg = segInfo(a, b);
           if (seg.len < 8) return;
-          var bodyOpacity = opts.midImageOpacity == null ? 1 : opts.midImageOpacity;
+          var endOpacity = opts.endOpacity == null ? 1 : opts.endOpacity;
+          var midImageOpacity = opts.midImageOpacity == null ? 1 : opts.midImageOpacity;
+          var candyOpacity = opts.candyOpacity == null ? 0 : opts.candyOpacity;
+          var edgeOpacity = opts.edgeOpacity == null ? 0 : opts.edgeOpacity;
+          var lowerEdgeOpacity = opts.lowerEdgeOpacity == null ? edgeOpacity * 0.72 : opts.lowerEdgeOpacity;
 
           var guideA = offsetPx(a, -seg.ux, -seg.uy, 12);
           var guideB = offsetPx(b, seg.ux, seg.uy, 12);
           linePx(guideA, guideB, _cssVar('--cad-centerline', 'rgba(155,164,177,0.20)'), 1, [4, 7], 'round');
 
-          var bodyPx = Math.max(4.4, _flObjArmAsset.bodyOdIn * scale);
-          var halfW = bodyPx * 0.5;
-          var shadowHalfW = halfW + 1.4;
-          var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
-          var shadowPoly = [
-            offsetPx(a, seg.nx, seg.ny, -shadowHalfW),
-            offsetPx(b, seg.nx, seg.ny, -shadowHalfW),
-            offsetPx(b, seg.nx, seg.ny, shadowHalfW),
-            offsetPx(a, seg.nx, seg.ny, shadowHalfW)
-          ];
-          var bodyPoly = [
-            offsetPx(a, seg.nx, seg.ny, -halfW),
-            offsetPx(b, seg.nx, seg.ny, -halfW),
-            offsetPx(b, seg.nx, seg.ny, halfW),
-            offsetPx(a, seg.nx, seg.ny, halfW)
-          ];
-          var coreHalfW = halfW * 0.46;
-          var corePoly = [
-            offsetPx(a, seg.nx, seg.ny, -coreHalfW),
-            offsetPx(b, seg.nx, seg.ny, -coreHalfW),
-            offsetPx(b, seg.nx, seg.ny, coreHalfW),
-            offsetPx(a, seg.nx, seg.ny, coreHalfW)
-          ];
+          var asset = _flObjArmAsset;
+          var srcLeftHoleX = (asset.srcLeftHoleX != null ? asset.srcLeftHoleX : (asset.srcHoleOffset || 0));
+          var srcRightHoleX = (asset.srcRightHoleX != null ? asset.srcRightHoleX : (asset.srcRightW - (asset.srcHoleOffset || 0)));
+          var heightScale = Math.max(4.4, asset.bodyOdIn * scale) / asset.srcHeight;
+          var bodyPx = heightScale * asset.srcHeight;
+          var imageH = (asset.srcTotalHeight || asset.srcHeight) * heightScale;
+          var bodyCenterPx = (asset.srcBodyCenterY != null ? asset.srcBodyCenterY : ((asset.srcTotalHeight || asset.srcHeight) * 0.5)) * heightScale;
+          var leftW = asset.srcLeftW * heightScale;
+          var rightW = asset.srcRightW * heightScale;
+          var leftHoleX = srcLeftHoleX * heightScale;
+          var rightHoleX = srcRightHoleX * heightScale;
+          var midW = seg.len + leftHoleX - leftW - rightHoleX;
+          var leftEdge = {
+            x: a.x - seg.ux * leftHoleX,
+            y: a.y - seg.uy * leftHoleX
+          };
+          var angleDeg = Math.atan2(seg.uy, seg.ux) * 180 / Math.PI;
+          var transform = 'translate(' + _svgNum(leftEdge.x) + ' ' + _svgNum(leftEdge.y) + ') rotate(' + _svgNum(angleDeg) + ')';
+          var topY = -bodyCenterPx;
+          var tubeInsetA = Math.max(0, leftW - leftHoleX);
+          var tubeInsetB = Math.max(0, rightHoleX);
+          var tubeA = offsetPx(a, seg.ux, seg.uy, tubeInsetA);
+          var tubeB = offsetPx(b, -seg.ux, -seg.uy, tubeInsetB);
+          var candyGradId = gradId('obj-arm-candy');
+          addLinearGradient(candyGradId, leftW, topY, leftW, topY + bodyPx, [
+            ['0%', '#2A050A'],
+            ['15%', '#70111B'],
+            ['48%', '#C9263E'],
+            ['63%', '#F26A7F'],
+            ['82%', '#8B1424'],
+            ['100%', '#250408']
+          ]);
 
-          var tubeGradId = gradId('obj-arm-body');
-          addLinearGradient(
-            tubeGradId,
-            mid.x + seg.nx * bodyPx * 0.70,
-            mid.y + seg.ny * bodyPx * 0.70,
-            mid.x - seg.nx * bodyPx * 0.70,
-            mid.y - seg.ny * bodyPx * 0.70,
-            [
-              ['0%', 'rgba(255,255,255,0.00)'],
-              ['18%', 'rgba(255,255,255,0.05)'],
-              ['50%', 'rgba(255,255,255,0.24)'],
-              ['82%', 'rgba(255,255,255,0.05)'],
-              ['100%', 'rgba(255,255,255,0.00)']
-            ]
-          );
-          polyFill(shadowPoly, 'rgba(0,0,0,0.10)', null, null, 'filter="url(#' + uid + '-link-shadow)"');
-          polyFill(bodyPoly, 'rgba(255,255,255,0.015)', null, null, { opacity: String(bodyOpacity) });
-          polyFill(corePoly, 'url(#' + tubeGradId + ')', null, null, 'filter="url(#' + uid + '-wheel-glow)" opacity="' + _svgNum(bodyOpacity) + '"');
-          polyFill(bodyPoly, 'none', 'rgba(255,255,255,0.96)', Math.max(0.65, bodyPx * 0.022), { opacity: String(bodyOpacity) });
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, -halfW * 0.98),
-            offsetPx(b, seg.nx, seg.ny, -halfW * 0.98),
-            'rgba(255,255,255,0.88)',
-            Math.max(0.6, bodyPx * 0.016),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, halfW * 0.98),
-            offsetPx(b, seg.nx, seg.ny, halfW * 0.98),
-            'rgba(255,255,255,0.72)',
-            Math.max(0.6, bodyPx * 0.016),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
+          usePx(asset.leftHref, 0, topY, leftW, imageH, { transform: transform, opacity: String(endOpacity) });
+          usePx(asset.midHref, leftW, topY, midW, imageH, { transform: transform, opacity: String(midImageOpacity) });
+          if ((asset.hasCandyOverlay !== false) && candyOpacity > 0.001) {
+            rectPx(leftW, -bodyPx * 0.5, midW, bodyPx, bodyPx * 0.44, 'url(#' + candyGradId + ')', null, null, {
+              transform: transform,
+              opacity: String(candyOpacity)
+            });
+          }
+          usePx(asset.rightHref, leftW + midW, topY, rightW, imageH, { transform: transform, opacity: String(endOpacity) });
+
+          var upperEdgeA = offsetPx(tubeA, seg.nx, seg.ny, -bodyPx * 0.27);
+          var upperEdgeB = offsetPx(tubeB, seg.nx, seg.ny, -bodyPx * 0.27);
+          var lowerEdgeA = offsetPx(tubeA, seg.nx, seg.ny, bodyPx * 0.27);
+          var lowerEdgeB = offsetPx(tubeB, seg.nx, seg.ny, bodyPx * 0.27);
+          var edgeW = Math.max(0.55, bodyPx * 0.032);
+          if (asset.drawEdgeLines !== false && edgeOpacity > 0.001) {
+            linePx(upperEdgeA, upperEdgeB, 'rgba(255,226,232,' + edgeOpacity + ')', edgeW, null, 'round');
+            linePx(lowerEdgeA, lowerEdgeB, 'rgba(40,5,9,' + lowerEdgeOpacity + ')', edgeW, null, 'round');
+          }
 
           if (opts.label) {
             var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
