@@ -563,9 +563,9 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
             return;
           }
 
-          var sleeveLen = Math.max(6, bodyW * 1.15);
-          var sleeveA2 = offsetPx(bodyA, seg.ux, seg.uy, sleeveLen);
-          var sleeveB2 = offsetPx(bodyB, -seg.ux, -seg.uy, sleeveLen);
+          var sleeveLen = Math.max(bodyInset + 3, bodyW * 1.4);
+          var sleeveA2 = offsetPx(bodyA, -seg.ux, -seg.uy, sleeveLen);
+          var sleeveB2 = offsetPx(bodyB,  seg.ux,  seg.uy, sleeveLen);
           var bodyGrad = ctx.createLinearGradient(bodyA.x, bodyA.y, bodyB.x, bodyB.y);
           bodyGrad.addColorStop(0.00, _cssVar('--cad-link-edge', '#68707C'));
           bodyGrad.addColorStop(0.18, _cssVar('--cad-link-core', '#A7B1BE'));
@@ -600,19 +600,20 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
             null,
             'round'
           );
+          var capExt = Math.max(bodyW * 0.58, jointR);
           linePx(
-            offsetPx(a, seg.nx, seg.ny, jointR + 1.8),
-            offsetPx(a, -seg.nx, -seg.ny, jointR + 1.8),
+            offsetPx(a, seg.nx, seg.ny, capExt),
+            offsetPx(a, -seg.nx, -seg.ny, capExt),
             'rgba(228,234,242,0.40)',
-            3.2,
+            Math.max(1.4, bodyW * 0.54),
             null,
             'round'
           );
           linePx(
-            offsetPx(b, seg.nx, seg.ny, jointR + 1.4),
-            offsetPx(b, -seg.nx, -seg.ny, jointR + 1.4),
+            offsetPx(b, seg.nx, seg.ny, capExt * 0.94),
+            offsetPx(b, -seg.nx, -seg.ny, capExt * 0.94),
             'rgba(228,234,242,0.26)',
-            2.6,
+            Math.max(1.2, bodyW * 0.48),
             null,
             'round'
           );
@@ -920,7 +921,11 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
           drawCadLinkPx(lcG, laG, { ghost: true, bodyW: ghostBodyW });
           drawCadLinkPx(ucG, uaG, { ghost: true, bodyW: ghostBodyW * 0.90 });
         }
-        if (gSecondary) drawDim(gSecondary);
+        if (gSecondary) {
+          var _ep1 = sc(gPrimary.Lc.y, gPrimary.Lc.z);
+          var _ep2 = sc(gSecondary.Lc.y, gSecondary.Lc.z);
+          if (Math.abs(_ep1.x - _ep2.x) > 4 || Math.abs(_ep1.y - _ep2.y) > 4) drawDim(gSecondary);
+        }
 
         // ── Primary side bars — X-ray white look ────────────────────
         // Both bars rendered as bright white with soft radiographic glow
