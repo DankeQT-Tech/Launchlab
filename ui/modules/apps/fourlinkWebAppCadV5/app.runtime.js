@@ -1743,38 +1743,79 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             linePx(lowerEdgeA, lowerEdgeB, 'rgba(40,5,9,' + lowerEdgeOpacity + ')', edgeW, null, 'round');
           }
 
-          // Make actual 3D bar length readable in the side view by driving
-          // tube witness-band count from real length, not only projected span.
+          // Make actual 3D bar length readable in the side view with an
+          // explicit adjustable center section driven by real length.
           var realLenIn = opts.realLenIn;
           if (realLenIn != null && isFinite(realLenIn) && seg.len > 24) {
             var fixedEndIn = (tubeInsetA + tubeInsetB) / Math.max(1e-9, scale);
             var adjustableIn = Math.max(0, realLenIn - fixedEndIn);
-            var bandCount = Math.max(0, Math.min(8, Math.round(adjustableIn / 4.5)));
-            var bandSpan = bodyPx * 0.72;
-            var bandStroke = Math.max(0.85, bodyPx * 0.06);
-            for (var bi = 0; bi < bandCount; bi++) {
-              var bt = bandCount === 1 ? 0.5 : ((bi + 1) / (bandCount + 1));
+            var midLenPx = Math.max(0, Math.hypot(tubeB.x - tubeA.x, tubeB.y - tubeA.y));
+            var visibleAdjusterPx = Math.max(10, Math.min(midLenPx * 0.78, adjustableIn * scale * 0.55));
+            var center = {
+              x: (tubeA.x + tubeB.x) * 0.5,
+              y: (tubeA.y + tubeB.y) * 0.5
+            };
+            var adjustA = offsetPx(center, -seg.ux, -seg.uy, visibleAdjusterPx * 0.5);
+            var adjustB = offsetPx(center, seg.ux, seg.uy, visibleAdjusterPx * 0.5);
+            var threadW = Math.max(1.2, bodyPx * 0.26);
+            var collarW = Math.max(3.6, bodyPx * 0.82);
+            var collarSpan = bodyPx * 0.84;
+            var collarInset = Math.max(collarW * 0.8, visibleAdjusterPx * 0.16);
+            var collarA = offsetPx(adjustA, seg.ux, seg.uy, collarInset);
+            var collarB = offsetPx(adjustB, -seg.ux, -seg.uy, collarInset);
+
+            linePx(adjustA, adjustB, 'rgba(22,24,30,0.30)', Math.max(1.8, bodyPx * 0.46), null, 'round');
+            linePx(adjustA, adjustB, 'rgba(226,230,236,0.40)', threadW, null, 'round');
+
+            var notchCount = Math.max(4, Math.min(18, Math.round(visibleAdjusterPx / Math.max(4.0, bodyPx * 0.70))));
+            for (var bi = 0; bi < notchCount; bi++) {
+              var bt = notchCount === 1 ? 0.5 : (bi / (notchCount - 1));
               var bp = {
-                x: tubeA.x + (tubeB.x - tubeA.x) * bt,
-                y: tubeA.y + (tubeB.y - tubeA.y) * bt
+                x: adjustA.x + (adjustB.x - adjustA.x) * bt,
+                y: adjustA.y + (adjustB.y - adjustA.y) * bt
               };
               linePx(
-                offsetPx(bp, seg.nx, seg.ny, -bandSpan * 0.5),
-                offsetPx(bp, seg.nx, seg.ny, bandSpan * 0.5),
-                'rgba(245,247,250,0.18)',
-                bandStroke,
-                null,
-                'round'
-              );
-              linePx(
-                offsetPx(bp, seg.nx, seg.ny, -bandSpan * 0.36),
-                offsetPx(bp, seg.nx, seg.ny, bandSpan * 0.36),
-                'rgba(28,32,38,0.16)',
-                Math.max(0.6, bandStroke * 0.42),
+                offsetPx(bp, seg.nx, seg.ny, -bodyPx * 0.22),
+                offsetPx(bp, seg.nx, seg.ny, bodyPx * 0.22),
+                'rgba(18,20,24,0.30)',
+                Math.max(0.7, bodyPx * 0.038),
                 null,
                 'round'
               );
             }
+
+            linePx(
+              offsetPx(collarA, seg.nx, seg.ny, -collarSpan * 0.5),
+              offsetPx(collarA, seg.nx, seg.ny, collarSpan * 0.5),
+              'rgba(238,242,248,0.56)',
+              collarW,
+              null,
+              'round'
+            );
+            linePx(
+              offsetPx(collarA, seg.nx, seg.ny, -collarSpan * 0.42),
+              offsetPx(collarA, seg.nx, seg.ny, collarSpan * 0.42),
+              'rgba(92,98,108,0.22)',
+              Math.max(1.0, collarW * 0.34),
+              null,
+              'round'
+            );
+            linePx(
+              offsetPx(collarB, seg.nx, seg.ny, -collarSpan * 0.5),
+              offsetPx(collarB, seg.nx, seg.ny, collarSpan * 0.5),
+              'rgba(238,242,248,0.52)',
+              collarW,
+              null,
+              'round'
+            );
+            linePx(
+              offsetPx(collarB, seg.nx, seg.ny, -collarSpan * 0.42),
+              offsetPx(collarB, seg.nx, seg.ny, collarSpan * 0.42),
+              'rgba(92,98,108,0.22)',
+              Math.max(1.0, collarW * 0.34),
+              null,
+              'round'
+            );
           }
 
           if (opts.label) {
