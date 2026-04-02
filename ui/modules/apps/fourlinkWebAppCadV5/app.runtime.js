@@ -1743,6 +1743,40 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             linePx(lowerEdgeA, lowerEdgeB, 'rgba(40,5,9,' + lowerEdgeOpacity + ')', edgeW, null, 'round');
           }
 
+          // Make actual 3D bar length readable in the side view by driving
+          // tube witness-band count from real length, not only projected span.
+          var realLenIn = opts.realLenIn;
+          if (realLenIn != null && isFinite(realLenIn) && seg.len > 24) {
+            var fixedEndIn = (tubeInsetA + tubeInsetB) / Math.max(1e-9, scale);
+            var adjustableIn = Math.max(0, realLenIn - fixedEndIn);
+            var bandCount = Math.max(0, Math.min(8, Math.round(adjustableIn / 4.5)));
+            var bandSpan = bodyPx * 0.72;
+            var bandStroke = Math.max(0.85, bodyPx * 0.06);
+            for (var bi = 0; bi < bandCount; bi++) {
+              var bt = bandCount === 1 ? 0.5 : ((bi + 1) / (bandCount + 1));
+              var bp = {
+                x: tubeA.x + (tubeB.x - tubeA.x) * bt,
+                y: tubeA.y + (tubeB.y - tubeA.y) * bt
+              };
+              linePx(
+                offsetPx(bp, seg.nx, seg.ny, -bandSpan * 0.5),
+                offsetPx(bp, seg.nx, seg.ny, bandSpan * 0.5),
+                'rgba(245,247,250,0.18)',
+                bandStroke,
+                null,
+                'round'
+              );
+              linePx(
+                offsetPx(bp, seg.nx, seg.ny, -bandSpan * 0.36),
+                offsetPx(bp, seg.nx, seg.ny, bandSpan * 0.36),
+                'rgba(28,32,38,0.16)',
+                Math.max(0.6, bandStroke * 0.42),
+                null,
+                'round'
+              );
+            }
+          }
+
           if (opts.label) {
             var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
             tagPx(mid.x, mid.y, opts.label, _cssVar('--cad-label', 'rgba(232,238,245,0.58)'), 10, -8);
@@ -2376,9 +2410,11 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           }
 
           drawObjArmLinkPx(lcP, laP, {
+            realLenIn: g.lowerLenIn,
             label: g.lowerDeg != null ? parseFloat(g.lowerDeg).toFixed(1) + '\u00b0' : null
           });
           drawObjArmLinkPx(ucP, uaP, {
+            realLenIn: g.upperLenIn,
             label: g.upperDeg != null ? parseFloat(g.upperDeg).toFixed(1) + '\u00b0' : null
           });
 
