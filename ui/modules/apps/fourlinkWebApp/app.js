@@ -563,7 +563,7 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
             return;
           }
 
-          var sleeveLen = Math.max(bodyInset + 3, bodyW * 1.4);
+          var sleeveLen = bodyInset + 2;
           var sleeveA2 = offsetPx(bodyA, -seg.ux, -seg.uy, sleeveLen);
           var sleeveB2 = offsetPx(bodyB,  seg.ux,  seg.uy, sleeveLen);
           var bodyGrad = ctx.createLinearGradient(bodyA.x, bodyA.y, bodyB.x, bodyB.y);
@@ -600,20 +600,21 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
             null,
             'round'
           );
-          var capExt = Math.max(bodyW * 0.58, jointR);
+          var capExt = bodyW * 0.50;
+          var capStroke = Math.max(1.2, bodyW * 0.26);
           linePx(
             offsetPx(a, seg.nx, seg.ny, capExt),
             offsetPx(a, -seg.nx, -seg.ny, capExt),
             'rgba(228,234,242,0.40)',
-            Math.max(1.4, bodyW * 0.54),
+            capStroke,
             null,
             'round'
           );
           linePx(
-            offsetPx(b, seg.nx, seg.ny, capExt * 0.94),
-            offsetPx(b, -seg.nx, -seg.ny, capExt * 0.94),
+            offsetPx(b, seg.nx, seg.ny, capExt),
+            offsetPx(b, -seg.nx, -seg.ny, capExt),
             'rgba(228,234,242,0.26)',
-            Math.max(1.2, bodyW * 0.48),
+            capStroke,
             null,
             'round'
           );
@@ -911,21 +912,7 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
         var axlePlate = drawAxlePlate(primaryUaPx, primaryLaPx, pinionPx, axleOuterDir);
         drawCoiloverFromPlate(axlePlate, primaryUaPx, primaryLaPx);
 
-        // ── Secondary side bars (dimmed) ───────────────────────────
-        function drawDim(g) {
-          if (!g || !g.Uc || !g.Ua || !g.Lc || !g.La) return;
-          var lcG = sc(g.Lc.y, g.Lc.z), laG = sc(g.La.y, g.La.z);
-          var ucG = sc(g.Uc.y, g.Uc.z), uaG = sc(g.Ua.y, g.Ua.z);
-          var ghostLenPx = Math.min(segInfo(lcG, laG).len, segInfo(ucG, uaG).len);
-          var ghostBodyW = Math.max(2.2, Math.min(3.8, ghostLenPx * 0.028));
-          drawCadLinkPx(lcG, laG, { ghost: true, bodyW: ghostBodyW });
-          drawCadLinkPx(ucG, uaG, { ghost: true, bodyW: ghostBodyW * 0.90 });
-        }
-        if (gSecondary) {
-          var _ep1 = sc(gPrimary.Lc.y, gPrimary.Lc.z);
-          var _ep2 = sc(gSecondary.Lc.y, gSecondary.Lc.z);
-          if (Math.abs(_ep1.x - _ep2.x) > 4 || Math.abs(_ep1.y - _ep2.y) > 4) drawDim(gSecondary);
-        }
+        // Secondary side bars intentionally not drawn
 
         // ── Primary side bars — X-ray white look ────────────────────
         // Both bars rendered as bright white with soft radiographic glow
@@ -936,8 +923,8 @@ angular.module('beamng.apps').directive('fourlinkWebApp', ['$timeout', '$templat
           var ucP = sc(g.Uc.y, g.Uc.z);
           var uaP = sc(g.Ua.y, g.Ua.z);
           var linkLenPx = Math.min(segInfo(lcP, laP).len, segInfo(ucP, uaP).len);
-          var barBodyW = Math.max(2.8, Math.min(4.4, linkLenPx * 0.032));
-          var barJointR = Math.max(2.4, Math.min(3.3, barBodyW * 0.72));
+          var barBodyW = Math.max(5.5, Math.min(9.0, linkLenPx * 0.060));
+          var barJointR = Math.max(3.0, Math.min(4.5, barBodyW * 0.48));
 
           // IC extension dashes — shows where bar lines converge (use per-side IC when available)
           var sideIc = (g.ic && g.ic.y != null) ? g.ic : d.ic;
