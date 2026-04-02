@@ -1688,7 +1688,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
 
           var bodyPx = Math.max(4.4, _flObjArmAsset.bodyOdIn * scale);
           var halfW = bodyPx * 0.5;
-          var shadowHalfW = halfW + 2.1;
+          var shadowHalfW = halfW + 1.4;
           var mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
           var shadowPoly = [
             offsetPx(a, seg.nx, seg.ny, -shadowHalfW),
@@ -1702,17 +1702,12 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             offsetPx(b, seg.nx, seg.ny, halfW),
             offsetPx(a, seg.nx, seg.ny, halfW)
           ];
-          var upperBandPoly = [
-            offsetPx(a, seg.nx, seg.ny, -halfW * 0.78),
-            offsetPx(b, seg.nx, seg.ny, -halfW * 0.78),
-            offsetPx(b, seg.nx, seg.ny, -halfW * 0.12),
-            offsetPx(a, seg.nx, seg.ny, -halfW * 0.12)
-          ];
-          var lowerBandPoly = [
-            offsetPx(a, seg.nx, seg.ny, halfW * 0.14),
-            offsetPx(b, seg.nx, seg.ny, halfW * 0.14),
-            offsetPx(b, seg.nx, seg.ny, halfW * 0.82),
-            offsetPx(a, seg.nx, seg.ny, halfW * 0.82)
+          var coreHalfW = halfW * 0.46;
+          var corePoly = [
+            offsetPx(a, seg.nx, seg.ny, -coreHalfW),
+            offsetPx(b, seg.nx, seg.ny, -coreHalfW),
+            offsetPx(b, seg.nx, seg.ny, coreHalfW),
+            offsetPx(a, seg.nx, seg.ny, coreHalfW)
           ];
 
           var tubeGradId = gradId('obj-arm-body');
@@ -1723,78 +1718,31 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             mid.x - seg.nx * bodyPx * 0.70,
             mid.y - seg.ny * bodyPx * 0.70,
             [
-              ['0%', 'rgba(74,78,84,0.94)'],
-              ['10%', 'rgba(132,137,145,0.96)'],
-              ['34%', 'rgba(212,216,222,0.98)'],
-              ['52%', 'rgba(246,247,249,0.98)'],
-              ['68%', 'rgba(194,198,204,0.97)'],
-              ['88%', 'rgba(118,122,129,0.96)'],
-              ['100%', 'rgba(64,68,74,0.94)']
+              ['0%', 'rgba(255,255,255,0.00)'],
+              ['18%', 'rgba(255,255,255,0.05)'],
+              ['50%', 'rgba(255,255,255,0.24)'],
+              ['82%', 'rgba(255,255,255,0.05)'],
+              ['100%', 'rgba(255,255,255,0.00)']
             ]
           );
-          polyFill(shadowPoly, 'rgba(0,0,0,0.18)', null, null, 'filter="url(#' + uid + '-link-shadow)"');
-          polyFill(bodyPoly, 'url(#' + tubeGradId + ')', 'rgba(250,251,253,0.10)', 0.8, { opacity: String(bodyOpacity) });
-          polyFill(upperBandPoly, 'rgba(255,255,255,0.18)', null, null, { opacity: String(bodyOpacity) });
-          polyFill(lowerBandPoly, 'rgba(38,42,48,0.14)', null, null, { opacity: String(bodyOpacity) });
+          polyFill(shadowPoly, 'rgba(0,0,0,0.10)', null, null, 'filter="url(#' + uid + '-link-shadow)"');
+          polyFill(bodyPoly, 'rgba(255,255,255,0.015)', null, null, { opacity: String(bodyOpacity) });
+          polyFill(corePoly, 'url(#' + tubeGradId + ')', null, null, 'filter="url(#' + uid + '-wheel-glow)" opacity="' + _svgNum(bodyOpacity) + '"');
+          polyFill(bodyPoly, 'none', 'rgba(255,255,255,0.96)', Math.max(0.65, bodyPx * 0.022), { opacity: String(bodyOpacity) });
           linePx(
-            offsetPx(a, seg.nx, seg.ny, -bodyPx * 0.17),
-            offsetPx(b, seg.nx, seg.ny, -bodyPx * 0.17),
-            'rgba(255,255,255,0.38)',
-            Math.max(0.9, bodyPx * 0.08),
+            offsetPx(a, seg.nx, seg.ny, -halfW * 0.98),
+            offsetPx(b, seg.nx, seg.ny, -halfW * 0.98),
+            'rgba(255,255,255,0.88)',
+            Math.max(0.6, bodyPx * 0.016),
             null,
             null,
             { opacity: String(bodyOpacity) }
           );
           linePx(
-            offsetPx(a, seg.nx, seg.ny, -bodyPx * 0.01),
-            offsetPx(b, seg.nx, seg.ny, -bodyPx * 0.01),
-            'rgba(240,242,245,0.22)',
-            Math.max(0.8, bodyPx * 0.05),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, bodyPx * 0.19),
-            offsetPx(b, seg.nx, seg.ny, bodyPx * 0.19),
-            'rgba(44,48,54,0.36)',
-            Math.max(0.9, bodyPx * 0.10),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, -halfW * 0.95),
-            offsetPx(a, seg.nx, seg.ny, halfW * 0.95),
-            'rgba(52,56,62,0.44)',
-            Math.max(1.0, bodyPx * 0.10),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(b, seg.nx, seg.ny, -halfW * 0.95),
-            offsetPx(b, seg.nx, seg.ny, halfW * 0.95),
-            'rgba(52,56,62,0.44)',
-            Math.max(1.0, bodyPx * 0.10),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, -halfW * 0.94),
-            offsetPx(b, seg.nx, seg.ny, -halfW * 0.94),
-            'rgba(255,255,255,0.18)',
-            Math.max(0.9, bodyPx * 0.05),
-            null,
-            null,
-            { opacity: String(bodyOpacity) }
-          );
-          linePx(
-            offsetPx(a, seg.nx, seg.ny, halfW * 0.94),
-            offsetPx(b, seg.nx, seg.ny, halfW * 0.94),
-            'rgba(20,24,28,0.18)',
-            Math.max(0.9, bodyPx * 0.05),
+            offsetPx(a, seg.nx, seg.ny, halfW * 0.98),
+            offsetPx(b, seg.nx, seg.ny, halfW * 0.98),
+            'rgba(255,255,255,0.72)',
+            Math.max(0.6, bodyPx * 0.016),
             null,
             null,
             { opacity: String(bodyOpacity) }
