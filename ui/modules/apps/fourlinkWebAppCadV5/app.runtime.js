@@ -1725,6 +1725,19 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             ['100%', '#250408']
           ]);
 
+          // Tube backbone: ensures consistent 30mm body between rod-ends
+          // even when end-cap tapers overlap on short arms
+          var tubeGradId = gradId('obj-tube-bg');
+          addLinearGradient(tubeGradId, a.x + seg.nx * bodyPx * 0.5, a.y + seg.ny * bodyPx * 0.5,
+            a.x - seg.nx * bodyPx * 0.5, a.y - seg.ny * bodyPx * 0.5, [
+            ['0%',   'rgba(118,118,121,0.46)'],
+            ['14%',  'rgba(183,183,186,0.74)'],
+            ['50%',  'rgba(236,236,239,0.84)'],
+            ['86%',  'rgba(184,184,187,0.72)'],
+            ['100%', 'rgba(118,118,121,0.46)']
+          ]);
+          linePx(a, b, 'url(#' + tubeGradId + ')', bodyPx, null, 'round');
+
           usePx(asset.leftHref, 0, topY, leftW, imageH, { transform: transform, opacity: String(endOpacity) });
           usePx(asset.midHref, leftW, topY, midW, imageH, { transform: transform, opacity: String(midImageOpacity) });
           if ((asset.hasCandyOverlay !== false) && candyOpacity > 0.001) {
