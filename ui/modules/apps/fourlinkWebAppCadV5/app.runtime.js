@@ -2351,10 +2351,12 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
 
         setLayer('construction', 'guides');
-        if (d.cg0 && wb) {
-          line(0, 0, wb, d.cg0.z, 'rgba(94,212,200,0.10)', 1, [6, 8]);
+        if (d.cg0 && d.cg0.y && Math.abs(d.cg0.y) > 1e-6) {
+          var neutralSlope = d.cg0.z / d.cg0.y;
+          var neutralEndY = Math.max(maxY, d.cg0.y);
+          line(0, 0, neutralEndY, neutralSlope * neutralEndY, 'rgba(94,212,200,0.10)', 1, [6, 8]);
           setLayer('labels', 'guides');
-          lbl(wb * 0.70, d.cg0.z * 0.70, '100%', 'rgba(94,212,200,0.35)', 3, -8);
+          lbl(d.cg0.y * 0.72, d.cg0.z * 0.72, '100%', 'rgba(94,212,200,0.35)', 3, -8);
           setLayer('construction', 'guides');
         }
         if (d.ic && Math.abs(d.ic.y) > 0.5) {
