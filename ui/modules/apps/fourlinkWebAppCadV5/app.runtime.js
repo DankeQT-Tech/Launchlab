@@ -398,6 +398,23 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
       };
 
+      // Shifter slider: update fill + ng-model sync + apply on mouseup
+      window._fourlinkShifterSlider = function(el) {
+        var pct = ((+el.value - +el.min) / (+el.max - +el.min)) * 100;
+        var fill = el.parentNode && el.parentNode.querySelector('.fl-tune-track-fill');
+        if (fill) fill.style.width = pct + '%';
+        // sync onto scope immediately via $evalAsync
+        $scope.$evalAsync(function() {
+          // ng-model handles this, but force pending apply on change
+        });
+        // apply on release
+        el.onchange = function() {
+          $scope.$evalAsync(function() { _applyShifterConfig(); });
+        };
+      };
+
+
+
       // Apply all current slider values in a single respawn
       $scope.applyTuningVars = function() {
         var out = {};
@@ -1127,12 +1144,93 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       $scope.$on('$destroy', function() {
         unListenData();
         unListenLog();
+        unListenShifter();
         if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
         if (_geomView.detach) _geomView.detach();
         if (_logPlotView.detach) _logPlotView.detach();
         _geomObs && _geomObs.disconnect();
         _logObs && _logObs.disconnect();
       });
+
+      // ─────────────────────────────────────────────
+      // DRAG AUTO SHIFTER  (integrated from separate mod)
+      // ─────────────────────────────────────────────
+      var _shifterHasLoaded = false;
+
+      $scope.shifter = {
+        enabled: true,
+        transmissionType: 'th400',
+        shift12RPM: 7600,
+        shift23RPM: 7450,
+        shift34RPM: 7300,
+        shift45RPM: 7200,
+        shift56RPM: 7100,
+        minThrottlePct: 88,
+        minShiftIntervalMs: 180,
+        connected: false,
+        detectedTransmissionLabel: 'Detecting...',
+        detectedGearCount: 0
+      };
+
+      var _pushShifterManager = function() {
+        bngApi.engineLua(
+          'if extensions and extensions.dragAutoShifterManager then ' +
+          '  if extensions.dragAutoShifterManager.refresh then extensions.dragAutoShifterManager.refresh() end ' +
+          'elseif extensions and extensions.load then ' +
+          '  extensions.load("dragAutoShifterManager") ' +
+          'end'
+        );
+      };
+
+      var _applyShifterConfig = function() {
+        var s = $scope.shifter;
+        bngApi.engineLua(
+          'if extensions and extensions.dragAutoShifterManager and extensions.dragAutoShifterManager.setConfig then ' +
+          'extensions.dragAutoShifterManager.setConfig({' +
+          'enabled=' + (s.enabled ? 'true' : 'false') + ',' +
+          'transmissionType="' + s.transmissionType + '",' +
+          'shift12RPM=' + (+s.shift12RPM) + ',' +
+          'shift23RPM=' + (+s.shift23RPM) + ',' +
+          'shift34RPM=' + (+s.shift34RPM) + ',' +
+          'shift45RPM=' + (+s.shift45RPM) + ',' +
+          'shift56RPM=' + (+s.shift56RPM) + ',' +
+          'minThrottlePct=' + (+s.minThrottlePct) + ',' +
+          'minShiftIntervalMs=' + (+s.minShiftIntervalMs) +
+          '}) end'
+        );
+      };
+
+      $scope.applyShifterConfig = _applyShifterConfig;
+
+      var unListenShifter = $scope.$on('DragAutoShifterState', function(event, d) {
+        if (!d) return;
+        _commitScope(function() {
+          $scope.shifter.connected = !!d.connected;
+          $scope.shifter.detectedTransmissionLabel = (d.detectedTransmissionLabel && d.detectedTransmissionLabel !== 'Detecting...') ? d.detectedTransmissionLabel : (d.resolvedGearboxName || 'Detecting...');
+          $scope.shifter.detectedGearCount = d.detectedGearCount || 0;
+          if (d.config && !_shifterHasLoaded) {
+            _shifterHasLoaded = true;
+            var c = d.config;
+            if (c.enabled !== undefined) $scope.shifter.enabled = !!c.enabled;
+            if (c.transmissionType) $scope.shifter.transmissionType = c.transmissionType;
+            if (c.shift12RPM) $scope.shifter.shift12RPM = c.shift12RPM;
+            if (c.shift23RPM) $scope.shifter.shift23RPM = c.shift23RPM;
+            if (c.shift34RPM) $scope.shifter.shift34RPM = c.shift34RPM;
+            if (c.shift45RPM) $scope.shifter.shift45RPM = c.shift45RPM;
+            if (c.shift56RPM) $scope.shifter.shift56RPM = c.shift56RPM;
+            if (c.minThrottlePct !== undefined) $scope.shifter.minThrottlePct = c.minThrottlePct;
+            if (c.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = c.minShiftIntervalMs;
+          }
+        });
+      });
+
+      // Load manager when tuning tab opens
+      $scope.$watch('tab', function(newTab) {
+        if (newTab === 'tuning') _pushShifterManager();
+      });
+      _pushShifterManager();
+
+
 
       // ─────────────────────────────────────────────
       // CANVAS — setup & draw loop
@@ -3518,6 +3616,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (window._fourlinkCadPointer) delete window._fourlinkCadPointer;
         if (window._fourlinkCadPointerAttr) delete window._fourlinkCadPointerAttr;
         if (window._fourlinkTuneInput)  delete window._fourlinkTuneInput;
+        if (window._fourlinkShifterSlider) delete window._fourlinkShifterSlider;
       });
 
     }] // end controller

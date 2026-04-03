@@ -1298,6 +1298,57 @@ label,
 .fl-tune-col {
   flex:1; min-width:0;
 }
+/* ── Shifter section ── */
+.fl-shifter-section {
+  border-bottom:1px solid var(--border);
+  padding:8px 12px 10px;
+}
+.fl-shifter-header {
+  display:flex; align-items:center; gap:8px;
+  margin-bottom:6px;
+}
+.fl-shifter-title {
+  font-size:9px; font-weight:700; letter-spacing:0.08em;
+  color:var(--text-2); text-transform:uppercase; flex:1;
+}
+.fl-shifter-badge {
+  font-size:8px; padding:1px 6px; border-radius:10px;
+  border:1px solid currentColor;
+}
+.fl-shifter-badge--on  { color:var(--accent); border-color:var(--accent); }
+.fl-shifter-badge--off { color:var(--text-3); border-color:var(--border); }
+.fl-shifter-badge--nc  { color:var(--text-3); border-color:var(--border); }
+.fl-shifter-type {
+  display:flex; gap:4px; margin-bottom:8px;
+}
+.fl-shifter-type-btn {
+  flex:1; height:20px; font-size:8px; font-weight:600;
+  background:var(--bg-2); color:var(--text-3);
+  border:1px solid var(--border); border-radius:3px; cursor:pointer;
+  letter-spacing:0.04em; text-transform:uppercase;
+}
+.fl-shifter-type-btn--active {
+  background:rgba(255,152,67,0.12); color:var(--accent);
+  border-color:var(--accent);
+}
+.fl-shifter-rpm-grid {
+  display:grid; grid-template-columns:1fr 1fr; gap:4px 12px;
+}
+.fl-shifter-row {
+  display:flex; align-items:center; gap:6px; height:18px;
+}
+.fl-shifter-label {
+  flex:0 0 52px; font-size:8px; color:var(--text-3); font-weight:600;
+  white-space:nowrap;
+}
+.fl-shifter-row .fl-tune-slider-wrap { flex:1; }
+.fl-shifter-val {
+  flex:0 0 38px; text-align:right; font-size:9px;
+  font-weight:600; color:var(--text); font-variant-numeric:tabular-nums;
+}
+.fl-shifter-misc {
+  display:flex; gap:12px; margin-top:6px;
+}
 
 /* ═══ DEBUG ═══ */
 .fl-debug-content { flex:1; overflow:auto; padding:10px }
@@ -1657,6 +1708,89 @@ label,
               <button class="fl-btn fl-btn--accent" ng-click="applyTuningVars()" ng-show="tuneGroups.length">Apply</button>
             </div>
           </div>
+          <!-- Drag Auto Shifter section -->
+          <div class="fl-shifter-section">
+            <div class="fl-shifter-header">
+              <span class="fl-shifter-title">Drag Auto Shifter</span>
+              <span class="fl-shifter-badge"
+                    ng-class="{'fl-shifter-badge--on': shifter.connected && shifter.enabled,
+                               'fl-shifter-badge--off': shifter.connected && !shifter.enabled,
+                               'fl-shifter-badge--nc': !shifter.connected}">
+                {{ shifter.connected ? (shifter.enabled ? 'Active' : 'Disabled') : 'Not connected' }}
+              </span>
+              <button class="fl-btn"
+                      ng-class="{'fl-btn--accent': shifter.enabled}"
+                      ng-click="shifter.enabled=!shifter.enabled; applyShifterConfig()">
+                {{ shifter.enabled ? 'On' : 'Off' }}
+              </button>
+            </div>
+            <!-- Transmission type -->
+            <div class="fl-shifter-type">
+              <button class="fl-shifter-type-btn"
+                      ng-class="{'fl-shifter-type-btn--active': shifter.transmissionType==='powerglide'}"
+                      ng-click="shifter.transmissionType='powerglide'; applyShifterConfig()">Powerglide</button>
+              <button class="fl-shifter-type-btn"
+                      ng-class="{'fl-shifter-type-btn--active': shifter.transmissionType==='th400'}"
+                      ng-click="shifter.transmissionType='th400'; applyShifterConfig()">TH400</button>
+            </div>
+            <!-- RPM sliders -->
+            <div class="fl-shifter-rpm-grid">
+              <!-- 1–2 always shown -->
+              <div class="fl-shifter-row">
+                <span class="fl-shifter-label">1→2 RPM</span>
+                <div class="fl-tune-slider-wrap">
+                  <div class="fl-tune-track-bg"></div>
+                  <div class="fl-tune-track-fill"></div>
+                  <input type="range" class="fl-tune-slider no-drag"
+                         min="3000" max="12000" step="50"
+                         ng-model="shifter.shift12RPM"
+                         oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                </div>
+                <span class="fl-shifter-val">{{ shifter.shift12RPM }}</span>
+              </div>
+              <!-- 2–3 only for TH400 -->
+              <div class="fl-shifter-row" ng-show="shifter.transmissionType==='th400'">
+                <span class="fl-shifter-label">2→3 RPM</span>
+                <div class="fl-tune-slider-wrap">
+                  <div class="fl-tune-track-bg"></div>
+                  <div class="fl-tune-track-fill"></div>
+                  <input type="range" class="fl-tune-slider no-drag"
+                         min="3000" max="12000" step="50"
+                         ng-model="shifter.shift23RPM"
+                         oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                </div>
+                <span class="fl-shifter-val">{{ shifter.shift23RPM }}</span>
+              </div>
+            </div>
+            <!-- Throttle & cooldown -->
+            <div class="fl-shifter-misc">
+              <div class="fl-shifter-row" style="flex:1">
+                <span class="fl-shifter-label">Min TPS%</span>
+                <div class="fl-tune-slider-wrap">
+                  <div class="fl-tune-track-bg"></div>
+                  <div class="fl-tune-track-fill"></div>
+                  <input type="range" class="fl-tune-slider no-drag"
+                         min="0" max="100" step="1"
+                         ng-model="shifter.minThrottlePct"
+                         oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                </div>
+                <span class="fl-shifter-val">{{ shifter.minThrottlePct }}%</span>
+              </div>
+              <div class="fl-shifter-row" style="flex:1">
+                <span class="fl-shifter-label">Cooldown</span>
+                <div class="fl-tune-slider-wrap">
+                  <div class="fl-tune-track-bg"></div>
+                  <div class="fl-tune-track-fill"></div>
+                  <input type="range" class="fl-tune-slider no-drag"
+                         min="0" max="2000" step="10"
+                         ng-model="shifter.minShiftIntervalMs"
+                         oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                </div>
+                <span class="fl-shifter-val">{{ shifter.minShiftIntervalMs }}ms</span>
+              </div>
+            </div>
+          </div>
+
           <div class="fl-tune-scroll" ng-show="tuneGroups.length">
             <div ng-repeat="grp in tuneGroups">
               <!-- Paired two-column layout (e.g. Speed + Boost) -->
