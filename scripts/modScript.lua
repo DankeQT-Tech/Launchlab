@@ -1,16 +1,12 @@
 local function setManualUnload()
-  if type(setExtensionUnloadMode) ~= "function" then
-    return
-  end
-  pcall(setExtensionUnloadMode, "fourlinkProcessor", "manual")
+  if type(setExtensionUnloadMode) ~= "function" then return end
+  pcall(setExtensionUnloadMode, "fourlinkWebApp", "manual")
 end
 
-local function loadProcessor()
-  if not (extensions and type(extensions.load) == "function") then
-    return
-  end
-  pcall(extensions.load, "fourlinkProcessor")
+local function loadExtensions()
+  if not (extensions and type(extensions.load) == "function") then return end
+  pcall(extensions.load, "fourlinkWebApp")
 end
 
 setManualUnload()
-loadProcessor()
+loadExtensions()

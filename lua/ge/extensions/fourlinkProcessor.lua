@@ -24,7 +24,16 @@ local _bit = rawget(_G, "bit") or rawget(_G, "bit32")
 
 local function bor(a, b)
   if _bit and _bit.bor then return _bit.bor(a, b) end
-  return a + b
+  -- Correct bitwise OR fallback when bit library unavailable
+  local result, bit = 0, 1
+  local aa, bb = a, b
+  while aa > 0 or bb > 0 do
+    if aa % 2 == 1 or bb % 2 == 1 then result = result + bit end
+    aa = math.floor(aa / 2)
+    bb = math.floor(bb / 2)
+    bit = bit * 2
+  end
+  return result
 end
 
 local function band(a, b)
@@ -69,7 +78,7 @@ local lastPacketTime = 0
 local lastCollectorErrorMsg = nil
 
 local lastCalc, lastError = nil, nil
-local lastUiError = nil
+
 local lastBeamDetect = nil
 local lastBeamDetectVehId = nil
 local beamDetectReq = { vehId = nil, t = -1e9 }
@@ -162,10 +171,6 @@ local rearShockStrokeInPtr = im.FloatPtr(DEFAULT_SHOCK_STROKE_IN)
 
 local FRONT_LOWER_KEYS_L = { "flfh4l", "fh4l" }
 local FRONT_LOWER_KEYS_R = { "flfh4r", "fh4r" }
-
-local function uiUnit()
-  return useMetricPtr[0] and "mm" or "\""
-end
 
 local function uiFromIn(vIn)
   if type(vIn) ~= "number" then return nil end
@@ -292,15 +297,9 @@ local _smooth = {
   tgNodes = {},
   smNodes = {},
 }
-local smoothTauPosPtr = im.FloatPtr(0.05) -- seconds (positions)
 
--- Smoothing state (GE-side)
-local SMOOTH = {
-  vehId = nil,
-  has = false,
-  tgNodes = {},
-  smNodes = {},
-}
+
+
 
 local function BeginChildCompat(id, size, border)
   local fn = im.BeginChild1 or im.BeginChild
@@ -605,11 +604,7 @@ local function resetInputs()
 end
 
 local function getCgMeters(packet)
-
-  if lastPacket and lastPacket.autoCogOk == false then
-      im.TextUnformatted("Auto CoG unavailable on this vehicle")
-    end
-    if useCogOverridePtr[0] then
+  if useCogOverridePtr[0] then
     return { y = cgY_mPtr[0], z = cgZ_mPtr[0] }
   end
 
@@ -1855,7 +1850,7 @@ local function drawInputs(leftW)
   if im.CollapsingHeader1("Tires & wheelbase", 0) then
     im.Checkbox("Manual rear tire", manualRearTirePtr)
     if manualRearTirePtr[0] then
-      im.TextUnformatted("Rear tire diameter (" .. uiUnit() .. ")")
+      im.TextUnformatted("Rear tire diameter (" .. uiUnitStr() .. ")")
       if useMetricPtr[0] then
         im.InputFloat("##rearDia", rearTireDiameterMmPtr, 0, 0, "%.0f")
         rearTireDiameterInPtr[0] = rearTireDiameterMmPtr[0] / MM_PER_IN
@@ -1868,7 +1863,7 @@ local function drawInputs(leftW)
     im.Separator()
     im.Checkbox("Manual front tire", manualFrontTirePtr)
     if manualFrontTirePtr[0] then
-      im.TextUnformatted("Front tire diameter (" .. uiUnit() .. ")")
+      im.TextUnformatted("Front tire diameter (" .. uiUnitStr() .. ")")
       if useMetricPtr[0] then
         im.InputFloat("##frontDia", frontTireDiameterMmPtr, 0, 0, "%.0f")
         frontTireDiameterInPtr[0] = frontTireDiameterMmPtr[0] / MM_PER_IN
@@ -1881,7 +1876,7 @@ local function drawInputs(leftW)
     im.Separator()
     im.Checkbox("Manual wheelbase", manualWheelbasePtr)
     if manualWheelbasePtr[0] then
-      im.TextUnformatted("Wheelbase (" .. uiUnit() .. ")")
+      im.TextUnformatted("Wheelbase (" .. uiUnitStr() .. ")")
       if useMetricPtr[0] then
         im.InputFloat("##wheelbase", wheelbaseManualMmPtr, 0, 0, "%.0f")
         wheelbaseManualInPtr[0] = wheelbaseManualMmPtr[0] / MM_PER_IN
@@ -1982,7 +1977,6 @@ local function drawInputs(leftW)
 end
 
 local function drawResults4Link(showHeader)
-  if showHeader == nil then showHeader = true end
   if showHeader == nil then showHeader = true end
   if lastError then
     im.TextColored(im.ImVec4(1, 0.35, 0.35, 1), tostring(lastError))
@@ -2254,6 +2248,8 @@ local SHOCK_LOG = {
   zeroOffset = 0.0,
   zeroSet = false,
   lastSavePath = nil,
+  recentRuns = {},
+  viewSlot = 0,
 }
 
 local SHOCK_LOG_DIR = "temp/4linkAnalyzer/logs/"
@@ -3157,7 +3153,7 @@ function M._findShockLogTimingStart(rawData, rawInterval)
   return 0.0, 0.0
 end
 
-function M._buildShockLogSplitTimes(rawData, rawInterval)
+function M._buildShockLogSplitSummary(rawData, rawInterval)
   if type(rawData) ~= "table" or #rawData < 2 then return {} end
 
   local targets = {
@@ -3176,6 +3172,7 @@ function M._buildShockLogSplitTimes(rawData, rawInterval)
   local targetIndex = 1
   local prevT = nil
   local prevD = nil
+  local prevSpeed = nil
 
   for i = 1, #rawData do
     local row = rawData[i]
@@ -3185,6 +3182,8 @@ function M._buildShockLogSplitTimes(rawData, rawInterval)
         t = (i - 1) * rawInterval
       end
       local d = tonumber(row.distanceM)
+      local speed = tonumber(row.speedMS)
+      if speed ~= nil and speed < 0 then speed = -speed end
 
       if t ~= nil and d ~= nil then
         if prevT ~= nil and prevD ~= nil then
@@ -3194,6 +3193,7 @@ function M._buildShockLogSplitTimes(rawData, rawInterval)
             local targetDist = startD + target.distM
             if prevD <= targetDist and d >= targetDist then
               local hitT = t
+              local hitSpeed = speed
               local distSpan = d - prevD
               local timeSpan = t - prevT
               if math.abs(distSpan) > 1e-9 and math.abs(timeSpan) > 1e-9 then
@@ -3201,10 +3201,18 @@ function M._buildShockLogSplitTimes(rawData, rawInterval)
                 if alpha < 0 then alpha = 0 end
                 if alpha > 1 then alpha = 1 end
                 hitT = prevT + (timeSpan * alpha)
+                if type(prevSpeed) == "number" and type(speed) == "number" then
+                  hitSpeed = prevSpeed + ((speed - prevSpeed) * alpha)
+                end
               elseif prevD == targetDist then
                 hitT = prevT
+                hitSpeed = prevSpeed
               end
-              out[target.key] = math.max(0, hitT - startT)
+              out[target.key] = {
+                time = math.max(0, hitT - startT),
+                speedMS = hitSpeed,
+                speedMph = (type(hitSpeed) == "number") and (hitSpeed * 2.23693629) or nil,
+              }
               targetIndex = targetIndex + 1
             else
               break
@@ -3214,11 +3222,95 @@ function M._buildShockLogSplitTimes(rawData, rawInterval)
         end
         prevT = t
         prevD = d
+        prevSpeed = speed
       end
     end
   end
 
   return out
+end
+
+function M._buildShockLogSplitTimes(rawData, rawInterval)
+  local summary = M._buildShockLogSplitSummary(rawData, rawInterval)
+  local out = {}
+  for key, info in pairs(summary or {}) do
+    if type(info) == "table" and type(info.time) == "number" then
+      out[key] = info.time
+    end
+  end
+  return out
+end
+
+function M._cloneShockLogValue(value)
+  if type(value) ~= "table" then return value end
+  local out = {}
+  for k, v in pairs(value) do
+    out[k] = M._cloneShockLogValue(v)
+  end
+  return out
+end
+
+function M._buildShockRunSnapshot(data, events, interval, zeroOffset)
+  if type(data) ~= "table" or #data < 2 then return nil end
+  local rows = {}
+  for i = 1, #data do
+    rows[i] = M._cloneShockLogValue(data[i])
+  end
+  local evs = {}
+  if type(events) == "table" then
+    for i = 1, #events do
+      evs[i] = M._cloneShockLogValue(events[i])
+    end
+  end
+  return {
+    data = rows,
+    events = evs,
+    interval = interval,
+    zeroOffset = zeroOffset or 0,
+    splitSummary = M._buildShockLogSplitSummary(rows, interval),
+  }
+end
+
+function M._captureCurrentShockRunSnapshot()
+  local snapshot = M._buildShockRunSnapshot(SHOCK_LOG.data, SHOCK_LOG.events, SHOCK_LOG.interval, SHOCK_LOG.zeroOffset)
+  if not snapshot then return end
+  local runs = SHOCK_LOG.recentRuns or {}
+  table.insert(runs, 1, snapshot)
+  while #runs > 3 do
+    table.remove(runs)
+  end
+  SHOCK_LOG.recentRuns = runs
+  SHOCK_LOG.viewSlot = 0
+end
+
+function M._clearShockRunSnapshots()
+  SHOCK_LOG.recentRuns = {}
+  SHOCK_LOG.viewSlot = 0
+end
+
+function M._getSelectedShockRunSnapshot()
+  local slot = tonumber(SHOCK_LOG.viewSlot) or 0
+  local runs = SHOCK_LOG.recentRuns or {}
+  local currentIsLive = SHOCK_LOG.enabled and type(SHOCK_LOG.data) == "table" and #SHOCK_LOG.data > 0
+  local historyIndex = slot + (currentIsLive and 0 or 1)
+  if slot > 0 and runs[historyIndex] == nil then
+    SHOCK_LOG.viewSlot = 0
+    slot = 0
+  end
+  if slot <= 0 then
+    if currentIsLive then
+      return {
+        data = SHOCK_LOG.data,
+        events = SHOCK_LOG.events or {},
+        interval = SHOCK_LOG.interval,
+        zeroOffset = SHOCK_LOG.zeroOffset or 0,
+        splitSummary = M._buildShockLogSplitSummary(SHOCK_LOG.data, SHOCK_LOG.interval),
+        isLive = true,
+      }
+    end
+    return runs[1]
+  end
+  return runs[slot + (currentIsLive and 0 or 1)]
 end
 
 function M._buildShockLogExportData(rawData, rawInterval)
@@ -3302,6 +3394,9 @@ local function startShockLogging(reason)
 end
 
 local function stopShockLogging()
+  if SHOCK_LOG.enabled then
+    M._captureCurrentShockRunSnapshot()
+  end
   SHOCK_LOG.enabled = false
   SHOCK_LOG.paused = false
 end
@@ -3309,6 +3404,7 @@ end
 local function resetShockLogging()
   SHOCK_LOG.data = {}
   SHOCK_LOG.events = {}
+  M._clearShockRunSnapshots()
   resetShockLogRuntime()
 end
 
@@ -4123,7 +4219,7 @@ local function drawShockLogTab()
     if im.EndChild then im.EndChild() end
   end
 
-  local function drawShockLogGraph()
+  local function drawShockLogGraph(viewState)
     local dl = im.GetWindowDrawList()
     local p0 = im.GetCursorScreenPos()
     local avail = im.GetContentRegionAvail()
@@ -4177,7 +4273,9 @@ local function drawShockLogTab()
     DL_AddRectFilled(dl, p0, p1, ColU32(THEME.panelBg[1], THEME.panelBg[2], THEME.panelBg[3], 1), 12, 0)
     DL_AddRect(dl, p0, p1, ColU32(THEME.border[1], THEME.border[2], THEME.border[3], 1), 12, 0, 1)
 
-    local data = SHOCK_LOG.data or {}
+    local data = (type(viewState) == "table" and type(viewState.data) == "table") and viewState.data or (SHOCK_LOG.data or {})
+    local events = (type(viewState) == "table" and type(viewState.events) == "table") and viewState.events or (SHOCK_LOG.events or {})
+    local zeroOffset = (type(viewState) == "table" and type(viewState.zeroOffset) == "number") and viewState.zeroOffset or (SHOCK_LOG.zeroOffset or 0)
     local n = #data
     if n < 2 then
       DL_AddText(dl, im.ImVec2(p0.x + 10, p0.y + 10), ColU32(0.7, 0.7, 0.75, 1), "No samples yet")
@@ -4199,7 +4297,7 @@ local function drawShockLogTab()
       return
     end
 
-    local maxPoints = SHOCK_LOG.enabled and 360 or 600
+    local maxPoints = (type(viewState) == "table" and viewState.isLive) and 360 or 600
     local i0 = math.max(1, n - maxPoints + 1)
 
     local xMode = logPlotXAxisModePtr[0]
@@ -4221,7 +4319,7 @@ local function drawShockLogTab()
       end
       local t = row.t
       if type(t) ~= "number" then return nil end
-      return t - (SHOCK_LOG.zeroOffset or 0)
+      return t - zeroOffset
     end
 
     local xMin, xMax = math.huge, -math.huge
@@ -4485,12 +4583,12 @@ local function drawShockLogTab()
     end
 
     -- Event markers (time mode only)
-    if xMode == 0 and SHOCK_LOG.events and #SHOCK_LOG.events > 0 then
+    if xMode == 0 and events and #events > 0 then
       local colEvt = ColU32(0.95, 0.70, 0.25, 0.75)
-      for i = 1, #SHOCK_LOG.events do
-        local ev = SHOCK_LOG.events[i]
+      for i = 1, #events do
+        local ev = events[i]
         if ev and type(ev.t) == "number" then
-          local xv = ev.t - (SHOCK_LOG.zeroOffset or 0)
+          local xv = ev.t - zeroOffset
           if xv >= xMin and xv <= xMax then
             local x = p0.x + ((xv - xMin) / (xMax - xMin)) * w
             DL_AddLine(dl, im.ImVec2(x, p0.y), im.ImVec2(x, p0.y + h), colEvt, 1)
@@ -5004,6 +5102,86 @@ local function drawShockLogTab()
     im.Dummy(im.ImVec2(r * 2 + 4, r * 2))
   end
 
+  local function formatShockSplitTime(v)
+    if type(v) ~= "number" then return "--" end
+    return string.format("%.3f", v)
+  end
+
+  local function formatShockTrapSpeed(v)
+    if type(v) ~= "number" then return nil end
+    if useMetricPtr[0] then
+      return string.format("%.1f", v * 1.609344)
+    end
+    return string.format("%.0f", v)
+  end
+
+  local function formatShockSplitAt(info, withSpeed)
+    if type(info) ~= "table" then return "--" end
+    local timeText = formatShockSplitTime(info.time)
+    if not withSpeed then return timeText end
+    local speedText = formatShockTrapSpeed(info.speedMph)
+    if not speedText then return timeText end
+    return string.format("%s @ %s", timeText, speedText)
+  end
+
+  local function drawShockRunSelector(panelW)
+    local runs = SHOCK_LOG.recentRuns or {}
+    local currentIsLive = SHOCK_LOG.enabled and type(SHOCK_LOG.data) == "table" and #SHOCK_LOG.data > 0
+    local currentAvailable = currentIsLive or (runs[1] ~= nil)
+    local prev1Available = runs[currentIsLive and 1 or 2] ~= nil
+    local prev2Available = runs[currentIsLive and 2 or 3] ~= nil
+    local selected = M._getSelectedShockRunSnapshot()
+    local summary = selected and selected.splitSummary or nil
+
+    local btnH = 22
+    local btnWCurrent = 74
+    local btnWSmall = 42
+    local btnGap = 6
+    local rowW = btnWCurrent + btnGap + btnWSmall + btnGap + btnWSmall
+    if im.GetCursorPosX and im.SetCursorPosX then
+      local x = im.GetCursorPosX()
+      local av = im.GetContentRegionAvail()
+      local w = (av and type(av.x) == "number") and av.x or panelW or rowW
+      local dx = math.max(0, (w - rowW) * 0.5)
+      im.SetCursorPosX(x + dx)
+    end
+
+    if currentAvailable then
+      if drawStyledToggleButton("Current", (SHOCK_LOG.viewSlot or 0) == 0, btnWCurrent, btnH) then
+        SHOCK_LOG.viewSlot = 0
+      end
+    else
+      drawStyledActionButton("Current", btnWCurrent, btnH)
+    end
+    im.SameLine(0, btnGap)
+    if prev1Available then
+      if drawStyledToggleButton("1", (SHOCK_LOG.viewSlot or 0) == 1, btnWSmall, btnH) then
+        SHOCK_LOG.viewSlot = 1
+      end
+    else
+      drawStyledActionButton("1", btnWSmall, btnH)
+    end
+    im.SameLine(0, btnGap)
+    if prev2Available then
+      if drawStyledToggleButton("2", (SHOCK_LOG.viewSlot or 0) == 2, btnWSmall, btnH) then
+        SHOCK_LOG.viewSlot = 2
+      end
+    else
+      drawStyledActionButton("2", btnWSmall, btnH)
+    end
+
+    im.Dummy(im.ImVec2(0, 4))
+    if summary then
+      im.TextUnformatted(string.format("60ft %s   330ft %s", formatShockSplitTime(summary["60ft"] and summary["60ft"].time), formatShockSplitTime(summary["330ft"] and summary["330ft"].time)))
+      im.TextUnformatted(string.format("1/8 %s   1000ft %s", formatShockSplitAt(summary["1/8 mile"], true), formatShockSplitTime(summary["1000ft"] and summary["1000ft"].time)))
+      im.TextUnformatted(string.format("1/4 %s", formatShockSplitAt(summary["1/4 mile"], true)))
+    else
+      im.TextUnformatted("No completed run yet")
+      im.TextUnformatted(" ")
+      im.TextUnformatted(" ")
+    end
+  end
+
   if not logMasterEnabledPtr[0] then
     local avail = im.GetContentRegionAvail()
     local btnW, btnH = 170, 32
@@ -5230,7 +5408,13 @@ local function drawShockLogTab()
 
   im.SameLine()
   beginLogPanel("logRightPanel", im.ImVec2(rightW, panelH), nil, true)
-  drawShockLogGraph()
+  local rightAvail = im.GetContentRegionAvail()
+  local compareH = 82
+  beginLogPanel("logComparePanel", im.ImVec2(rightAvail.x, compareH), nil, true)
+  drawShockRunSelector(rightAvail.x)
+  endLogPanel()
+  im.Dummy(im.ImVec2(0, 8))
+  drawShockLogGraph(M._getSelectedShockRunSnapshot())
   endLogPanel()
 end
 

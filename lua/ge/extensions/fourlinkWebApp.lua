@@ -1,0 +1,937 @@
+-- Author: DankeQT
+-- Standalone GE extension for the 4-Link Analyzer HTML/JS app.
+-- Completely independent of fourlinkProcessor.lua (ImGui app).
+-- Both apps coexist; this one will remain when ImGui is removed.
+
+local M = {}
+
+-- ─── Constants ───────────────────────────────────────────────────────────────
+local IN_PER_M             = 39.37007874015748
+local DEFAULT_TIRE_DIAM_IN = 28.0
+local DEFAULT_CG_Z_M       = 0.50
+local DEFAULT_WHEELBASE_IN = 101.0
+local DEFAULT_LOG_STOP_DISTANCE_M = 402.0
+local LOG_TRANSBRAKE_THRESHOLD    = 0.5
+local LOG_BRAKE_THRESHOLD         = 0.05
+
+-- ─── Settings — adjusted by JS via public API ────────────────────────────────
+local cfg = {
+  rearTireDiameterIn  = DEFAULT_TIRE_DIAM_IN,
+  frontTireDiameterIn = DEFAULT_TIRE_DIAM_IN,
+  wheelbaseManualIn   = DEFAULT_WHEELBASE_IN,
+  manualRearTire      = false,
+  manualFrontTire     = false,
+  manualWheelbase     = false,
+  useMetric           = false,
+  useCogOverride      = false,
+  cgY_m               = 0.0,
+  cgZ_m               = DEFAULT_CG_Z_M,
+  useRLSides          = false,
+}
+
+-- ─── Runtime state ───────────────────────────────────────────────────────────
+local lastPacket         = nil
+local lastCalc           = nil
+local forceRefresh       = false
+local injectLastWallT    = 0
+local geTickLastWallT    = 0
+local lastBeamDetect     = nil
+local lastBeamDetectVehId = nil
+local beamDetectReq      = { vehId = nil, t = -1e9 }
+local requestSuspensionBeamDetect  -- forward declaration
+local LOG_COLS = {
+  "distance_m",
+  "shockFL_m",
+  "shockFR_m",
+  "shockRL_m",
+  "shockRR_m",
+  "frontTravel_m",
+  "rearTravel_m",
+  "frontShockVel_mps",
+  "rearShockVel_mps",
+  "rideFront_m",
+  "rideRear_m",
+  "antiSquat_pct",
+  "icHeight_in",
+  "upper_deg",
+  "lower_deg",
+  "axleSteer_deg",
+  "pinion_deg",
+  "pitch_deg",
+  "speed_mps",
+  "frontWheelSpeed_mps",
+  "rearWheelSpeed_mps",
+  "driveshaft_rpm",
+  "throttle_pct",
+  "boost_kpa",
+  "engineRpm",
+  "gear",
+  "converterSlip_pct",
+  "gLong",
+  "brakeInput",
+}
+local logState = {
+  active = false,
+  paused = false,
+  masterEnabled = true,
+  autoStartOnTransbrake = true,
+  stopOnBrake = true,
+  stopOnMissionRestart = true,
+  stopAtDistance = true,
+  stopDistanceM = DEFAULT_LOG_STOP_DISTANCE_M,
+  startWallT = 0,
+  lastSampleWallT = nil,
+  sampleCount = 0,
+  distanceM = 0,
+  vehicleId = nil,
+  transbrakeArmed = false,
+  baselineShockFL = nil,
+  baselineShockFR = nil,
+  baselineShockRL = nil,
+  baselineShockRR = nil,
+  prevFrontTravelM = nil,
+  prevRearTravelM = nil,
+  lastStopReason = nil,
+}
+
+-- ─── HTML bridge ─────────────────────────────────────────────────────────────
+local _uiSendTimer    = 0
+local _uiSendInterval = 1 / 20  -- 20 Hz
+
+-- ─── Math helpers ────────────────────────────────────────────────────────────
+local function safeNode(nodes, name)
+  if not nodes then return nil end
+  local n = nodes[name]
+  if not n or n.x == nil or n.y == nil or n.z == nil then return nil end
+  return n
+end
+
+local function midpoint(a, b)
+  return { x = (a.x+b.x)*0.5, y = (a.y+b.y)*0.5, z = (a.z+b.z)*0.5 }
+end
+
+local function wheelCenter(nodes, n1, n2)
+  local a, b = safeNode(nodes, n1), safeNode(nodes, n2)
+  if not a or not b then return nil end
+  return midpoint(a, b)
+end
+
+local function dist3DIn(a, b)
+  local dx, dy, dz = a.x-b.x, a.y-b.y, a.z-b.z
+  return math.sqrt(dx*dx + dy*dy + dz*dz) * IN_PER_M
+end
+
+local function intersectYZ(p1, p2, p3, p4)
+  local x1, y1 = p1.y, p1.z
+  local x2, y2 = p2.y, p2.z
+  local x3, y3 = p3.y, p3.z
+  local x4, y4 = p4.y, p4.z
+  local den = (x1-x2)*(y3-y4) - (y1-y2)*(x3-x4)
+  if math.abs(den) < 1e-9 then return nil end
+  local px = ((x1*y2-y1*x2)*(x3-x4) - (x1-x2)*(x3*y4-y3*x4)) / den
+  local py = ((x1*y2-y1*x2)*(y3-y4) - (y1-y2)*(x3*y4-y3*x4)) / den
+  if px ~= px or py ~= py then return nil end  -- NaN guard
+  return { y = px, z = py }
+end
+
+local function angleDegWrapped(a, b)
+  local dy, dz = b.y-a.y, b.z-a.z
+  local deg = math.deg(math.atan2(dz, dy))
+  if deg >  90 then deg = deg - 180 end
+  if deg < -90 then deg = deg + 180 end
+  return deg
+end
+
+local function avg2(a, b)
+  if type(a) == "number" and type(b) == "number" then return (a + b) * 0.5 end
+  if type(a) == "number" then return a end
+  if type(b) == "number" then return b end
+  return nil
+end
+
+local function transbrakeActive(packet)
+  if type(packet) ~= "table" then return false end
+  local tb = tonumber(packet.transbrake)
+  if tb == nil and type(packet.transbrakeEngaged) == "boolean" then
+    tb = packet.transbrakeEngaged and 1 or 0
+  end
+  return type(tb) == "number" and tb >= LOG_TRANSBRAKE_THRESHOLD
+end
+
+local function brakePressed(packet)
+  local brake = type(packet) == "table" and tonumber(packet.brakeInput) or nil
+  return type(brake) == "number" and brake > LOG_BRAKE_THRESHOLD
+end
+
+local function triggerLogUpdate(row)
+  if not guihooks then return end
+  local payload = {
+    active = logState.active,
+    paused = logState.paused,
+    transbrakeArmed = logState.transbrakeArmed,
+    sampleCount = logState.sampleCount,
+    distanceM = logState.distanceM,
+    cols = LOG_COLS,
+    settings = {
+      masterEnabled = logState.masterEnabled,
+      autoStartOnTransbrake = logState.autoStartOnTransbrake,
+      stopOnBrake = logState.stopOnBrake,
+      stopOnMissionRestart = logState.stopOnMissionRestart,
+      stopAtDistance = logState.stopAtDistance,
+      stopDistanceM = logState.stopDistanceM,
+    },
+  }
+  if row then payload.row = row end
+  pcall(guihooks.trigger, "FourLinkLogUpdate", payload)
+end
+
+local function resetLogRuntime(vehicleId)
+  logState.startWallT = os.clock() or 0
+  logState.lastSampleWallT = nil
+  logState.sampleCount = 0
+  logState.distanceM = 0
+  logState.vehicleId = vehicleId
+  logState.baselineShockFL = nil
+  logState.baselineShockFR = nil
+  logState.baselineShockRL = nil
+  logState.baselineShockRR = nil
+  logState.prevFrontTravelM = nil
+  logState.prevRearTravelM = nil
+  logState.lastStopReason = nil
+end
+
+local function stopLogForReason(reason)
+  local wasActive = logState.active or logState.paused or logState.transbrakeArmed
+  logState.active = false
+  logState.paused = false
+  logState.transbrakeArmed = false
+  logState.lastSampleWallT = nil
+  logState.lastStopReason = reason or "manual"
+  if wasActive then
+    triggerLogUpdate()
+  end
+end
+
+-- ─── Geometry & payload calculation ─────────────────────────────────────────
+-- Returns a browser-ready table directly (no separate _buildUiPayload step).
+local function getCgMeters(packet)
+  if cfg.useCogOverride then
+    return { y = cfg.cgY_m, z = cfg.cgZ_m }
+  end
+  if packet and type(packet.cog) == "table"
+    and type(packet.cog.y) == "number"
+    and type(packet.cog.z) == "number" then
+    return { y = packet.cog.y, z = packet.cog.z }
+  end
+  return { y = cfg.cgY_m, z = cfg.cgZ_m }
+end
+
+-- ─── Vehicle tuning variables ────────────────────────────────────────────────
+local function getTuningVars()
+  local ok, playerVehicle = pcall(function()
+    return core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
+  end)
+  if not ok or not playerVehicle then return nil end
+  local vdata = playerVehicle.vdata
+  if not vdata or type(vdata.variables) ~= "table" then return nil end
+  local out = {}
+  for _, vv in pairs(vdata.variables) do
+    if type(vv) == "table" and vv.type == "range" and type(vv.val) == "number" then
+      out[#out + 1] = {
+        name     = tostring(vv.name or ""),
+        title    = tostring(vv.title or ""),
+        category = tostring(vv.category or ""),
+        val      = vv.val,
+        min      = type(vv.minDis) == "number" and vv.minDis or vv.min,
+        max      = type(vv.maxDis) == "number" and vv.maxDis or vv.max,
+        unit     = tostring(vv.unit or ""),
+      }
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+local function calculate(packet)
+  local nodes = (packet and packet.nodes) or {}
+  if not packet or type(nodes) ~= "table" then return nil end
+
+  local RL = wheelCenter(nodes, "rw1ll", "rw1l")
+  local RR = wheelCenter(nodes, "rw1rr", "rw1r")
+  local FL = wheelCenter(nodes, "fw1ll", "fw1l")
+  local FR = wheelCenter(nodes, "fw1rr", "fw1r")
+
+  local rearAxle  = (RL and RR) and midpoint(RL, RR) or nil
+  local frontAxle = (FL and FR) and midpoint(FL, FR) or nil
+  if not rearAxle then return nil end
+
+  local function toInYZ(n) return { y = n.y*IN_PER_M, z = n.z*IN_PER_M } end
+
+  local rearAx_in  = toInYZ(rearAxle)
+  local frontAx_in = frontAxle and toInYZ(frontAxle) or nil
+
+  -- Tire diameters
+  local rearDiaIn  = DEFAULT_TIRE_DIAM_IN
+  local frontDiaIn = DEFAULT_TIRE_DIAM_IN
+  if type(packet.rearWheelRadiusM) == "number" and packet.rearWheelRadiusM > 0 then
+    rearDiaIn = (packet.rearWheelRadiusM * 2.0) * IN_PER_M
+  end
+  if type(packet.frontWheelRadiusM) == "number" and packet.frontWheelRadiusM > 0 then
+    frontDiaIn = (packet.frontWheelRadiusM * 2.0) * IN_PER_M
+  else
+    frontDiaIn = rearDiaIn
+  end
+  if cfg.manualRearTire  then rearDiaIn  = cfg.rearTireDiameterIn  end
+  if cfg.manualFrontTire then frontDiaIn = cfg.frontTireDiameterIn end
+
+  local rearRadiusIn  = rearDiaIn  * 0.5
+  local frontRadiusIn = frontDiaIn * 0.5
+
+  local groundZ_in = rearAx_in.z - rearRadiusIn
+  local function Z0(p) return { y = p.y, z = p.z - groundZ_in } end
+
+  local rearWheelCenter  = Z0(rearAx_in)
+  local frontWheelCenter = frontAx_in and Z0(frontAx_in) or nil
+
+  local wheelbaseAutoIn = frontWheelCenter and (frontWheelCenter.y - rearWheelCenter.y) or nil
+  local wheelbaseIn = (cfg.manualWheelbase and cfg.wheelbaseManualIn)
+                   or (wheelbaseAutoIn or cfg.wheelbaseManualIn)
+
+  local y0 = rearWheelCenter.y
+  local function shiftY(p) if not p then return nil end return { y = p.y-y0, z = p.z } end
+
+  rearWheelCenter  = shiftY(rearWheelCenter)
+  frontWheelCenter = shiftY(frontWheelCenter)
+
+  local cgM = getCgMeters(packet)
+  if (not cgM.y) or math.abs(cgM.y) < 1e-9 then
+    cgM = { y = (wheelbaseIn * 0.5) / IN_PER_M, z = cgM.z }
+  end
+  local cg_in = { y = cgM.y*IN_PER_M, z = cgM.z*IN_PER_M }
+  local cg0   = shiftY(Z0(cg_in))
+
+  -- Driveshaft
+  local dsFrom, dsTo = nil, nil
+  do
+    local ds = type(packet.driveshaftNodes) == "table" and packet.driveshaftNodes or nil
+    local fromKey = (ds and type(ds.from) == "string") and ds.from or "tra1"
+    local toKey   = (ds and type(ds.to)   == "string") and ds.to   or "ax3"
+    local pFrom = safeNode(nodes, fromKey)
+    local pTo   = safeNode(nodes, toKey)
+    if pFrom and pTo then
+      dsFrom = shiftY(Z0(toInYZ(pFrom)))
+      dsTo   = shiftY(Z0(toInYZ(pTo)))
+    end
+  end
+
+  -- Bar geometry helpers
+  local function ptsSide(rx2, ax4, rx1, axsh)
+    return shiftY(Z0(toInYZ(rx2))), shiftY(Z0(toInYZ(ax4))),
+           shiftY(Z0(toInYZ(rx1))), shiftY(Z0(toInYZ(axsh)))
+  end
+  local function buildSideGeom(rx2, ax4, rx1, axsh)
+    if not (rx2 and ax4 and rx1 and axsh) then return nil end
+    local sUc, sUa, sLc, sLa = ptsSide(rx2, ax4, rx1, axsh)
+    if not (sUc and sUa and sLc and sLa) then return nil end
+    return {
+      Uc = sUc, Ua = sUa, Lc = sLc, La = sLa,
+      upperLenIn = dist3DIn(rx2, ax4),
+      lowerLenIn = dist3DIn(rx1, axsh),
+      upperDeg   = angleDegWrapped(sUc, sUa),
+      lowerDeg   = angleDegWrapped(sLc, sLa),
+      ic         = intersectYZ(sUc, sUa, sLc, sLa),
+    }
+  end
+
+  local side, Uc, Ua, Lc, La = nil, nil, nil, nil, nil
+  local upperLenIn, lowerLenIn, upperDeg, lowerDeg = nil, nil, nil, nil
+  local sel    = type(packet.fourlinkSel)    == "table" and packet.fourlinkSel    or nil
+  local barPts = type(packet.fourlinkBarPts) == "table" and packet.fourlinkBarPts or nil
+
+  -- Priority 1: beam-detected bar points
+  if barPts then
+    local ul, ur = barPts.upperL, barPts.upperR
+    local ll, lr = barPts.lowerL, barPts.lowerR
+    local haveL = ul and ul.chassis and ul.axle and ll and ll.chassis and ll.axle
+    local haveR = ur and ur.chassis and ur.axle and lr and lr.chassis and lr.axle
+    if haveL or haveR then
+      side = haveL and "L" or "R"
+      if side == "L" then
+        Uc, Ua, Lc, La = ptsSide(ul.chassis, ul.axle, ll.chassis, ll.axle)
+        upperLenIn = dist3DIn(ul.chassis, ul.axle)
+        lowerLenIn = dist3DIn(ll.chassis, ll.axle)
+      else
+        Uc, Ua, Lc, La = ptsSide(ur.chassis, ur.axle, lr.chassis, lr.axle)
+        upperLenIn = dist3DIn(ur.chassis, ur.axle)
+        lowerLenIn = dist3DIn(lr.chassis, lr.axle)
+      end
+      upperDeg = angleDegWrapped(Uc, Ua)
+      lowerDeg = angleDegWrapped(Lc, La)
+    end
+  end
+
+  -- Priority 2: explicit node selection
+  if (not side) and sel and sel.rx2 and sel.ax4 and sel.rx1 and sel.axsh then
+    local rx2  = safeNode(nodes, sel.rx2)
+    local ax4  = safeNode(nodes, sel.ax4)
+    local rx1  = safeNode(nodes, sel.rx1)
+    local axsh = safeNode(nodes, sel.axsh)
+    if rx2 and ax4 and rx1 and axsh then
+      side = sel.side or "L"
+      Uc, Ua, Lc, La = ptsSide(rx2, ax4, rx1, axsh)
+      upperLenIn = dist3DIn(rx2, ax4)
+      lowerLenIn = dist3DIn(rx1, axsh)
+      upperDeg   = angleDegWrapped(Uc, Ua)
+      lowerDeg   = angleDegWrapped(Lc, La)
+    end
+  end
+
+  -- Priority 3: well-known node names
+  if not side then
+    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
+    local ax4l  = safeNode(nodes,"ax4l");  local rx1l  = safeNode(nodes,"rx1l");  local axshl = safeNode(nodes,"axshl")
+    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
+    local ax4r  = safeNode(nodes,"ax4r");  local rx1r  = safeNode(nodes,"rx1r");  local axshr = safeNode(nodes,"axshr")
+    local haveL = rx2l and ax4l and rx1l and axshl
+    local haveR = rx2r and ax4r and rx1r and axshr
+    if haveL or haveR then
+      side = haveL and "L" or "R"
+      if haveL then
+        Uc, Ua, Lc, La = ptsSide(rx2l, ax4l, rx1l, axshl)
+        upperLenIn = dist3DIn(rx2l, ax4l);  lowerLenIn = dist3DIn(rx1l, axshl)
+      else
+        Uc, Ua, Lc, La = ptsSide(rx2r, ax4r, rx1r, axshr)
+        upperLenIn = dist3DIn(rx2r, ax4r);  lowerLenIn = dist3DIn(rx1r, axshr)
+      end
+      upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+    end
+  end
+
+  local ic = (Uc and Ua and Lc and La) and intersectYZ(Uc, Ua, Lc, La) or nil
+
+  -- Build both-side geometry
+  local sideGeom = { L = nil, R = nil }
+  if barPts then
+    local ul, ur, ll, lr = barPts.upperL, barPts.upperR, barPts.lowerL, barPts.lowerR
+    if ul and ul.chassis and ul.axle and ll and ll.chassis and ll.axle then
+      sideGeom.L = buildSideGeom(ul.chassis, ul.axle, ll.chassis, ll.axle)
+    end
+    if ur and ur.chassis and ur.axle and lr and lr.chassis and lr.axle then
+      sideGeom.R = buildSideGeom(ur.chassis, ur.axle, lr.chassis, lr.axle)
+    end
+  end
+  if not (sideGeom.L and sideGeom.R) then
+    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
+    local ax4l, rx1l, axshl = safeNode(nodes,"ax4l"), safeNode(nodes,"rx1l"), safeNode(nodes,"axshl")
+    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
+    local ax4r, rx1r, axshr = safeNode(nodes,"ax4r"), safeNode(nodes,"rx1r"), safeNode(nodes,"axshr")
+    if not sideGeom.L and rx2l and ax4l and rx1l and axshl then sideGeom.L = buildSideGeom(rx2l,ax4l,rx1l,axshl) end
+    if not sideGeom.R and rx2r and ax4r and rx1r and axshr then sideGeom.R = buildSideGeom(rx2r,ax4r,rx1r,axshr) end
+  end
+  if side and Uc and Ua and Lc and La and not sideGeom[side] then
+    sideGeom[side] = { Uc=Uc, Ua=Ua, Lc=Lc, La=La,
+      upperLenIn=upperLenIn, lowerLenIn=lowerLenIn, upperDeg=upperDeg, lowerDeg=lowerDeg, ic=ic }
+  end
+  if not (sideGeom.L or sideGeom.R) then sideGeom = nil end
+
+  -- IC for anti-squat (averaged L+R when both available and useRLSides)
+  local icForAntiSquat = ic
+  if type(sideGeom) == "table" then
+    local lIc = sideGeom.L and sideGeom.L.ic
+    local rIc = sideGeom.R and sideGeom.R.ic
+    if cfg.useRLSides and lIc and rIc
+      and type(lIc.y) == "number" and type(rIc.y) == "number" then
+      icForAntiSquat = { y = (lIc.y+rIc.y)*0.5, z = (lIc.z+rIc.z)*0.5 }
+    elseif lIc then icForAntiSquat = lIc
+    elseif rIc then icForAntiSquat = rIc
+    end
+  end
+
+  local antiSquatAtCogPct = nil
+  if icForAntiSquat and cg0 and cg0.z and cg0.z > 1e-6 then
+    local dy = icForAntiSquat.y
+    if math.abs(dy) > 1e-6 then
+      local slope = icForAntiSquat.z / dy
+      if cg0.y and math.abs(cg0.y) > 1e-6 then
+        antiSquatAtCogPct = (slope * cg0.y / cg0.z) * 100.0
+      end
+    end
+  end
+
+  local icM = icForAntiSquat or ic
+  local icLengthIn = (type(icM) == "table" and type(icM.y) == "number") and icM.y or nil
+  local icHeightIn = (type(icM) == "table" and type(icM.z) == "number") and icM.z or nil
+
+  local separationIn = (Ua and La) and math.abs(Ua.z - La.z) or nil
+  local axleSteerDeg = nil
+  if RL and RR then
+    local dx, dy2 = RR.x-RL.x, RR.y-RL.y
+    axleSteerDeg = math.deg(math.atan2(dy2, dx))
+    if axleSteerDeg >  90 then axleSteerDeg = axleSteerDeg - 180 end
+    if axleSteerDeg < -90 then axleSteerDeg = axleSteerDeg + 180 end
+  end
+
+  local frontPct, rearPct = nil, nil
+  local massKg = tonumber(packet.massKg)
+  if massKg and type(packet.weightFrontFrac) == "number" and type(packet.weightRearFrac) == "number" then
+    frontPct = packet.weightFrontFrac * 100.0
+    rearPct  = packet.weightRearFrac  * 100.0
+  end
+  if (not frontPct) and cg0 and wheelbaseIn and wheelbaseIn > 1e-6 then
+    local f = math.max(0, math.min(1, cg0.y / wheelbaseIn))
+    frontPct = f * 100.0;  rearPct = (1-f) * 100.0
+  end
+
+  -- Helper: extract {y,z} for browser serialisation
+  local function pt(p)
+    if type(p) ~= "table" then return nil end
+    return { y = p.y or 0, z = p.z or 0 }
+  end
+  local function sgfmt(g)
+    if not g then return nil end
+    return { Uc=pt(g.Uc), Ua=pt(g.Ua), Lc=pt(g.Lc), La=pt(g.La), ic=pt(g.ic),
+      upperLenIn=g.upperLenIn, lowerLenIn=g.lowerLenIn, upperDeg=g.upperDeg, lowerDeg=g.lowerDeg }
+  end
+
+  local susp = type(packet.suspBeamLen) == "table" and packet.suspBeamLen or {}
+
+  return {
+    hasData          = true,
+    vehicleId        = packet.vehicleId,
+    side             = side,
+    antiSquatPct     = antiSquatAtCogPct,
+    icLengthIn       = icLengthIn,
+    icHeightIn       = icHeightIn,
+    pinionAngleDeg   = tonumber(packet.pinionAngleDeg),
+    wheelbaseIn      = wheelbaseIn,
+    massKg           = massKg,
+    frontPct         = frontPct,
+    rearPct          = rearPct,
+    upperLenIn       = upperLenIn,
+    lowerLenIn       = lowerLenIn,
+    upperDeg         = upperDeg,
+    lowerDeg         = lowerDeg,
+    separationIn     = separationIn,
+    axleSteerDeg     = axleSteerDeg,
+    pitchDeg         = tonumber(packet.pitchDeg),
+    rearRadiusIn     = rearRadiusIn,
+    frontRadiusIn    = frontRadiusIn,
+    Uc               = pt(Uc),
+    Ua               = pt(Ua),
+    Lc               = pt(Lc),
+    La               = pt(La),
+    cg0              = pt(cg0),
+    ic               = pt(icForAntiSquat or ic),
+    dsFrom           = pt(dsFrom),
+    dsTo             = pt(dsTo),
+    sideGeomL        = sgfmt(sideGeom and sideGeom.L),
+    sideGeomR        = sgfmt(sideGeom and sideGeom.R),
+    speedMS          = tonumber(packet.speedMS),
+    throttleInput    = tonumber(packet.throttleInput),
+    throttleSource   = packet.throttleSource,
+    boostKPa         = tonumber(packet.boostKPa),
+    boostSource      = packet.boostSource,
+    engineRpm        = tonumber(packet.engineRpm),
+    gearIndex        = packet.gearIndex,
+    shockFL_m        = tonumber(susp.frontL),
+    shockFR_m        = tonumber(susp.frontR),
+    shockRL_m        = tonumber(susp.rearL),
+    shockRR_m        = tonumber(susp.rearR),
+    rideHeightFrontM = tonumber(packet.rideHeightFrontM),
+    rideHeightRearM  = tonumber(packet.rideHeightRearM),
+    tuningVars       = getTuningVars(),
+  }
+end
+
+-- ─── Collector injection ─────────────────────────────────────────────────────
+local function deriveShockMetrics(packet, dt)
+  local susp = type(packet.suspBeamLen) == "table" and packet.suspBeamLen or {}
+  local shockFL = tonumber(susp.frontL)
+  local shockFR = tonumber(susp.frontR)
+  local shockRL = tonumber(susp.rearL)
+  local shockRR = tonumber(susp.rearR)
+
+  if type(shockFL) == "number" and logState.baselineShockFL == nil then logState.baselineShockFL = shockFL end
+  if type(shockFR) == "number" and logState.baselineShockFR == nil then logState.baselineShockFR = shockFR end
+  if type(shockRL) == "number" and logState.baselineShockRL == nil then logState.baselineShockRL = shockRL end
+  if type(shockRR) == "number" and logState.baselineShockRR == nil then logState.baselineShockRR = shockRR end
+
+  local frontTravelM = avg2(
+    (type(shockFL) == "number" and type(logState.baselineShockFL) == "number") and (shockFL - logState.baselineShockFL) or nil,
+    (type(shockFR) == "number" and type(logState.baselineShockFR) == "number") and (shockFR - logState.baselineShockFR) or nil
+  )
+  local rearTravelM = avg2(
+    (type(shockRL) == "number" and type(logState.baselineShockRL) == "number") and (shockRL - logState.baselineShockRL) or nil,
+    (type(shockRR) == "number" and type(logState.baselineShockRR) == "number") and (shockRR - logState.baselineShockRR) or nil
+  )
+
+  local frontShockVel = nil
+  local rearShockVel = nil
+  if type(dt) == "number" and dt > 1e-6 then
+    if type(frontTravelM) == "number" and type(logState.prevFrontTravelM) == "number" then
+      frontShockVel = (frontTravelM - logState.prevFrontTravelM) / dt
+    end
+    if type(rearTravelM) == "number" and type(logState.prevRearTravelM) == "number" then
+      rearShockVel = (rearTravelM - logState.prevRearTravelM) / dt
+    end
+  end
+
+  logState.prevFrontTravelM = type(frontTravelM) == "number" and frontTravelM or nil
+  logState.prevRearTravelM = type(rearTravelM) == "number" and rearTravelM or nil
+
+  return {
+    shockFL_m = shockFL,
+    shockFR_m = shockFR,
+    shockRL_m = shockRL,
+    shockRR_m = shockRR,
+    frontTravel_m = frontTravelM,
+    rearTravel_m = rearTravelM,
+    frontShockVel_mps = frontShockVel,
+    rearShockVel_mps = rearShockVel,
+  }
+end
+
+local function buildLogRow(packet, now, shock)
+  if type(packet) ~= "table" then return nil end
+  shock = type(shock) == "table" and shock or {}
+  local calc = nil
+  local throttleInput = tonumber(packet.throttleInput)
+  local ok, res = pcall(calculate, packet)
+  if ok then calc = res end
+  return {
+    t = math.max(0, (now or 0) - (logState.startWallT or 0)),
+    distance_m = logState.distanceM,
+    shockFL_m = shock.shockFL_m,
+    shockFR_m = shock.shockFR_m,
+    shockRL_m = shock.shockRL_m,
+    shockRR_m = shock.shockRR_m,
+    frontTravel_m = shock.frontTravel_m,
+    rearTravel_m = shock.rearTravel_m,
+    frontShockVel_mps = shock.frontShockVel_mps,
+    rearShockVel_mps = shock.rearShockVel_mps,
+    rideFront_m = tonumber(packet.rideHeightFrontM),
+    rideRear_m = tonumber(packet.rideHeightRearM),
+    antiSquat_pct = calc and tonumber(calc.antiSquatPct) or nil,
+    icHeight_in = calc and tonumber(calc.icHeightIn) or nil,
+    upper_deg = calc and tonumber(calc.upperDeg) or nil,
+    lower_deg = calc and tonumber(calc.lowerDeg) or nil,
+    axleSteer_deg = calc and tonumber(calc.axleSteerDeg) or nil,
+    pinion_deg = tonumber(packet.pinionAngleDeg),
+    pitch_deg = tonumber(packet.pitchDeg),
+    speed_mps = tonumber(packet.speedMS),
+    frontWheelSpeed_mps = tonumber(packet.frontWheelSpeedMS),
+    rearWheelSpeed_mps = tonumber(packet.rearWheelSpeedMS),
+    driveshaft_rpm = tonumber(packet.driveshaftRpm),
+    throttle_pct = throttleInput and (throttleInput * 100.0) or nil,
+    boost_kpa = tonumber(packet.boostKPa),
+    engineRpm = tonumber(packet.engineRpm),
+    gear = packet.gearIndex,
+    converterSlip_pct = tonumber(packet.converterSlipPct),
+    gLong = tonumber(packet.gLong),
+    brakeInput = tonumber(packet.brakeInput),
+  }
+end
+
+local function sampleLog(packet)
+  if not logState.active or logState.paused or type(packet) ~= "table" then return end
+
+  local vehicleId = packet.vehicleId
+  if logState.vehicleId ~= vehicleId then
+    resetLogRuntime(vehicleId)
+  end
+
+  local now = os.clock() or 0
+  local dt = nil
+  if logState.lastSampleWallT then
+    dt = now - logState.lastSampleWallT
+    if dt > 0 and dt < 0.5 then
+      logState.distanceM = logState.distanceM + math.abs(tonumber(packet.speedMS) or 0) * dt
+    else
+      dt = nil
+    end
+  end
+  local shock = deriveShockMetrics(packet, dt)
+  logState.lastSampleWallT = now
+  logState.sampleCount = logState.sampleCount + 1
+  triggerLogUpdate(buildLogRow(packet, now, shock))
+
+  if logState.stopAtDistance then
+    local stopDistanceM = tonumber(logState.stopDistanceM) or DEFAULT_LOG_STOP_DISTANCE_M
+    if stopDistanceM < 1 then stopDistanceM = 1 end
+    if logState.distanceM >= stopDistanceM then
+      logState.active = false
+      logState.paused = false
+      logState.lastStopReason = "distance"
+      triggerLogUpdate()
+    end
+  end
+end
+
+local function ensureCollectorLoaded()
+  local now = os.clock() or 0
+  if (now - injectLastWallT) < 0.5 then return end
+  injectLastWallT = now
+  if not (be and be.getPlayerVehicle) then return end
+  local veh = be:getPlayerVehicle(0)
+  if not veh then return end
+  veh:queueLuaCommand([[
+    if extensions and extensions.load then
+      if not extensions.fourlinkDataCollector then
+        pcall(function() extensions.load("fourlinkDataCollector") end)
+      end
+    end
+  ]])
+end
+
+local function requestCollectorTick(dt)
+  -- Poll only while paused (dt ~ 0) so geometry updates even when stopped
+  local pausedLike = (type(dt) ~= "number") or (math.abs(dt) <= 1e-6)
+  if not pausedLike then return end
+  local now = os.clock() or 0
+  if (now - geTickLastWallT) < 0.05 then return end
+  geTickLastWallT = now
+  if not (be and be.getPlayerVehicle) then return end
+  local veh = be:getPlayerVehicle(0)
+  if not veh then return end
+  veh:queueLuaCommand([[
+    if extensions and extensions.fourlinkDataCollector and extensions.fourlinkDataCollector.tryCollectNow then
+      extensions.fourlinkDataCollector.tryCollectNow("ge_tick_paused")
+    end
+  ]])
+end
+
+requestSuspensionBeamDetect = function(force)
+  if not (be and be.getPlayerVehicle) then return end
+  local veh = be:getPlayerVehicle(0)
+  if not veh then return end
+  local vehId = (lastPacket and lastPacket.vehicleId) or -1
+  local now = os.clock() or 0
+  if (not force) and beamDetectReq.vehId == vehId and (now - beamDetectReq.t) < 1.5 then return end
+  beamDetectReq.vehId = vehId
+  beamDetectReq.t = now
+  veh:queueLuaCommand([[
+    if extensions and extensions.fourlinkDataCollector and extensions.fourlinkDataCollector.detectSuspensionBeams then
+      extensions.fourlinkDataCollector.detectSuspensionBeams()
+    end
+  ]])
+end
+
+-- ─── Packet handlers (broadcast from fourlinkDataCollector via extensions.hook) ──
+function M.on4linkDataCollected(data)
+  if type(data) ~= "table" then return end
+  data.nodes   = data.nodes   or {}
+  data.missing = data.missing or {}
+  local reason = tostring(data.reason or "")
+  if reason == "collector_loaded"
+    or reason == "collector_NOT_loaded"
+    or reason == "no_extensions_load"
+    or reason:match("^inject_error:")
+    or reason == "collector_error" then
+    return
+  end
+  lastPacket = data
+  if data.vehicleId ~= lastBeamDetectVehId then
+    lastBeamDetect = nil
+    lastBeamDetectVehId = data.vehicleId
+    requestSuspensionBeamDetect(true)
+  elseif lastBeamDetect == nil then
+    requestSuspensionBeamDetect(false)
+  end
+  forceRefresh = true
+
+  local prevTransbrakeArmed = logState.transbrakeArmed
+  if logState.masterEnabled and not logState.active then
+    if logState.autoStartOnTransbrake then
+      if transbrakeActive(data) then
+        logState.transbrakeArmed = true
+      elseif logState.transbrakeArmed then
+        M.startLog("transbrake_release")
+        logState.transbrakeArmed = false
+      end
+    else
+      logState.transbrakeArmed = false
+    end
+  elseif not logState.active then
+    logState.transbrakeArmed = false
+  end
+
+  sampleLog(data)
+
+  if logState.transbrakeArmed ~= prevTransbrakeArmed and not logState.active then
+    triggerLogUpdate()
+  end
+
+  if logState.masterEnabled
+    and logState.active
+    and (not logState.paused)
+    and logState.stopOnBrake
+    and logState.sampleCount > 2
+    and brakePressed(data) then
+    M.stopLog("brake")
+  end
+end
+
+function M.on4linkBeamDetect(data)
+  if type(data) ~= "table" then return end
+  if not data.ok then lastBeamDetect = nil; return end
+  lastBeamDetect = (type(data.result) == "table") and data.result or {}
+  if lastPacket and lastPacket.vehicleId ~= nil then
+    lastBeamDetectVehId = lastPacket.vehicleId
+  end
+end
+
+function M.on4linkBarBeamDetect() end  -- handled by the collector side
+
+-- ─── Main loop ───────────────────────────────────────────────────────────────
+function M.onResetGameplay(playerID)
+  if logState.stopOnMissionRestart then
+    stopLogForReason("reset_gameplay")
+  end
+end
+
+function M.onScenarioRestarted(scenario)
+  if logState.stopOnMissionRestart then
+    stopLogForReason("scenario_restarted")
+  end
+end
+
+function M.onUpdate(dt)
+  local ok, err = pcall(function()
+    ensureCollectorLoaded()
+    requestCollectorTick(dt)
+    if forceRefresh and lastPacket then
+      local res = calculate(lastPacket)
+      lastCalc = res
+      forceRefresh = false
+    end
+  end)
+  if not ok then
+    log("E", "fourlinkWebApp", "onUpdate: " .. tostring(err))
+    lastCalc = nil
+    forceRefresh = false
+  end
+
+  -- guihooks bridge: always in its own pcall, isolated from logic errors above
+  _uiSendTimer = _uiSendTimer + (dt or 0)
+  if _uiSendTimer >= _uiSendInterval then
+    _uiSendTimer = 0
+    if guihooks then
+      pcall(guihooks.trigger, "FourLinkUpdate", lastCalc or { hasData = false })
+    end
+  end
+end
+
+-- ─── JS public API (called via bngApi.engineLua from app.js) ─────────────────
+function M.refresh()
+  forceRefresh = true
+  triggerLogUpdate()
+end
+
+function M.reset()
+  lastPacket  = nil
+  lastCalc    = nil
+  cfg.manualRearTire      = false
+  cfg.manualFrontTire     = false
+  cfg.manualWheelbase     = false
+  cfg.useCogOverride      = false
+  cfg.rearTireDiameterIn  = DEFAULT_TIRE_DIAM_IN
+  cfg.frontTireDiameterIn = DEFAULT_TIRE_DIAM_IN
+  cfg.wheelbaseManualIn   = DEFAULT_WHEELBASE_IN
+  cfg.cgY_m               = 0.0
+  cfg.cgZ_m               = DEFAULT_CG_Z_M
+  resetLogRuntime(nil)
+  logState.active = false
+  logState.paused = false
+  logState.transbrakeArmed = false
+  triggerLogUpdate()
+  forceRefresh = true
+end
+
+function M.setMetric(v)
+  cfg.useMetric = (v == true or v == "true")
+end
+
+function M.reloadApp()
+  -- Full CEF reload — reloads ALL JS/HTML/CSS from disk.
+  -- Safe now because the HTML button uses onclick (not ng-click),
+  -- so the old cached JS with $scope.$destroy is never called.
+  -- All BeamNG apps blink once — this is expected.
+  if type(reloadUI) == "function" then
+    reloadUI()
+  end
+end
+
+function M.startLog()
+  logState.active = true
+  logState.paused = false
+  logState.transbrakeArmed = false
+  resetLogRuntime(lastPacket and lastPacket.vehicleId or nil)
+  triggerLogUpdate()
+end
+
+function M.stopLog()
+  stopLogForReason("manual")
+end
+
+function M.pauseLog()
+  if not logState.active then return end
+  logState.paused = true
+  logState.lastSampleWallT = nil
+  triggerLogUpdate()
+end
+
+function M.resumeLog()
+  if not logState.active then return end
+  logState.paused = false
+  logState.lastSampleWallT = nil
+  triggerLogUpdate()
+end
+
+function M.clearLog()
+  resetLogRuntime(lastPacket and lastPacket.vehicleId or nil)
+  triggerLogUpdate()
+end
+
+function M.setLogMaster(v)
+  logState.masterEnabled = (v == true or v == "true")
+  if not logState.masterEnabled and logState.active then
+    logState.active = false
+    logState.paused = false
+  end
+  if not logState.masterEnabled then
+    logState.transbrakeArmed = false
+  end
+  triggerLogUpdate()
+end
+
+function M.setLogAutoStartOnTransbrake(v)
+  logState.autoStartOnTransbrake = (v == true or v == "true")
+  if not logState.autoStartOnTransbrake then
+    logState.transbrakeArmed = false
+  end
+  triggerLogUpdate()
+end
+
+function M.setLogStopOnBrake(v)
+  logState.stopOnBrake = (v == true or v == "true")
+  triggerLogUpdate()
+end
+
+function M.setLogStopOnMissionRestart(v)
+  logState.stopOnMissionRestart = (v == true or v == "true")
+  triggerLogUpdate()
+end
+
+function M.setLogStopAtDistance(v)
+  logState.stopAtDistance = (v == true or v == "true")
+  triggerLogUpdate()
+end
+
+function M.setLogStopDistanceM(v)
+  local num = tonumber(v) or DEFAULT_LOG_STOP_DISTANCE_M
+  if num < 1 then num = 1 end
+  if num > 5000 then num = 5000 end
+  logState.stopDistanceM = num
+  triggerLogUpdate()
+end
+
+return M

@@ -1,11 +1,1 @@
-{
-  "toggle4linkAnalyzerWindow": {
-    "cat": "menuExtra",
-    "order": 190,
-    "ctx": "tlua",
-    "actionMap": "First",
-    "onDown": "if extensions and extensions.load and not (extensions.fourlinkProcessor and extensions.fourlinkProcessor.toggleWindow) then extensions.load('fourlinkProcessor') end; if extensions and extensions.fourlinkProcessor and extensions.fourlinkProcessor.toggleWindow then extensions.fourlinkProcessor.toggleWindow() end",
-    "title": "Toggle 4linkAnalyzer Window",
-    "desc": "Show or hide DankeQT's 4linkAnalyzer window."
-  }
-}
+{}

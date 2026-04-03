@@ -1,0 +1,1515 @@
+﻿<div class="fl-root">
+<style>
+/* ══════════════════════════════════════════════════════════════
+   DankeQT 4-Link Analyzer — Warm Amber / CAD Dark
+   Matching visual language of Drag Auto Shifter
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-ui: "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-tech: "Bahnschrift SemiCondensed","Bahnschrift","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  /* Canvas */
+  --canvas-bg:     #2A2A2A;
+  --canvas-grid:   rgba(255,255,255,0.04);
+  --canvas-hud:    rgba(30,30,30,0.90);
+
+  /* Surfaces — layered transparency */
+  --bg:            #222222;
+  --bg-glass:      rgba(38,38,38,0.72);
+  --bg-glass-hi:   rgba(46,46,46,0.78);
+  --bg-topbar:     rgba(26,26,26,0.88);
+  --bg-sidebar:    rgba(28,28,28,0.78);
+  --bg-card:       rgba(255,255,255,0.03);
+  --bg-card-hover: rgba(255,255,255,0.06);
+
+  /* Borders */
+  --border:        rgba(255,255,255,0.06);
+  --border-hi:     rgba(255,255,255,0.10);
+  --border-glow:   rgba(255,168,92,0.20);
+
+  /* Text */
+  --text:          rgba(240,242,248,0.92);
+  --text-2:        rgba(180,186,200,0.70);
+  --text-3:        rgba(130,138,158,0.50);
+
+  /* Accents — amber/orange (matching DAS) */
+  --accent:        #FF9843;
+  --accent-dim:    #cc7530;
+  --accent-glow:   rgba(255,152,67,0.15);
+  --accent-soft:   rgba(255,152,67,0.07);
+  --cyan:          #ffd6a7;
+  --cyan-glow:     rgba(255,214,167,0.10);
+  --danger:        #FF4C4C;
+  --danger-soft:   rgba(255,76,76,0.08);
+
+  /* Link arms — CAD metal (unchanged) */
+  --bar-lower:         rgba(255,255,255,0.90);
+  --bar-lower-glow:    rgba(255,255,255,0.35);
+  --bar-upper:         rgba(255,255,255,0.80);
+  --bar-upper-glow:    rgba(255,255,255,0.25);
+  --bar-mount:         rgba(255,255,255,0.80);
+  --bar-label:         rgba(255,255,255,0.45);
+  --bar-dim:           rgba(255,255,255,0.08);
+  --cad-link-edge:     #68707C;
+  --cad-link-core:     #A7B1BE;
+  --cad-link-face:     #D8E0EA;
+  --cad-link-shadow:   rgba(0,0,0,0.36);
+  --cad-link-slot:     rgba(36,40,47,0.80);
+  --cad-joint-shell:   #D6DEE8;
+  --cad-joint-bore:    #1C2128;
+  --cad-joint-ring:    rgba(255,255,255,0.16);
+  --cad-centerline:    rgba(155,164,177,0.34);
+  --cad-dim-link:      rgba(184,192,204,0.16);
+  --cad-dim-joint:     rgba(214,222,232,0.14);
+  --cad-label-bg:      rgba(18,22,28,0.82);
+  --cad-label-stroke:  rgba(255,255,255,0.08);
+  --cad-label:         rgba(232,238,245,0.58);
+  --plate-face:        #B1AAA1;
+  --plate-edge:        #938B82;
+  --plate-highlight:   rgba(255,255,255,0.22);
+  --plate-hole:        rgba(28,31,37,0.86);
+  --plate-bolt:        rgba(228,232,238,0.78);
+  --coil-spring:       rgba(226,230,236,0.78);
+  --coil-body:         rgba(82,88,96,0.92);
+  --coil-endcap:       rgba(198,204,214,0.72);
+  --coil-shadow:       rgba(0,0,0,0.22);
+
+  /* Radii */
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 12px;
+
+  /* Blur */
+  --blur: 20px;
+  --blur-light: 12px;
+}
+
+/* ── Reset ── */
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
+button { cursor:pointer; font-family:inherit }
+a { cursor:pointer; text-decoration:none }
+button,
+input,
+select,
+canvas,
+svg,
+label,
+.fl-nav-item,
+.fl-plot-legend-item--toggle,
+.fl-log-chip,
+.fl-log-seg-btn,
+.fl-log-select-wrap {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* ── Root ── */
+.fl-root {
+  display: flex; flex-direction: column;
+  width: 100%; height: 100%; min-height: 400px;
+  background: var(--bg);
+  background-image:
+    radial-gradient(circle at top left, rgba(255,170,92,0.16), transparent 42%),
+    linear-gradient(180deg, rgba(24,18,14,0.98), rgba(10,9,11,0.98));
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px; line-height: 1.5;
+  font-synthesis-weight:none;
+  font-kerning:normal;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 32px 80px rgba(0,0,0,0.55),
+    0 4px 20px rgba(0,0,0,0.35),
+    inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+/* ═══ TOPBAR ═══ */
+.fl-topbar {
+  display: flex; align-items: center;
+  padding: 0 16px; height: 46px;
+  background: var(--bg-topbar);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0; gap: 14px;
+  position: relative; z-index: 10;
+}
+.fl-topbar::after {
+  content:''; position: absolute;
+  bottom: 0; left: 5%; right: 5%; height: 1px;
+  background: linear-gradient(90deg,
+    transparent, rgba(255,152,67,0.28) 30%, rgba(255,210,140,0.12) 70%, transparent);
+}
+
+/* Logo */
+.fl-logo-mark {
+  width: 26px; height: 26px;
+  border: 1px solid rgba(255,152,67,0.30);
+  border-radius: var(--r-sm);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255,152,67,0.06);
+  box-shadow: 0 0 16px rgba(255,152,67,0.12);
+}
+.fl-logo-mark svg { width:14px; height:14px; fill:var(--accent); opacity:0.9 }
+
+/* Title */
+.fl-title-block { display:flex; flex-direction:column; justify-content:center; line-height:1.2; gap:1px }
+.fl-title {
+  font-size: 11.5px; font-weight: 700;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--text); white-space: nowrap;
+}
+.fl-title-sub {
+  font-size: 8px; letter-spacing: 0.22em;
+  text-transform: uppercase; color: rgba(255,214,167,0.72);
+  font-weight: 500;
+}
+
+/* Topbar actions */
+.fl-topbar-actions { display:flex; align-items:center; gap:6px; margin-left:auto }
+
+/* ═══ BUTTONS — glass style ═══ */
+.fl-btn {
+  padding: 5px 13px; border-radius: var(--r-sm);
+  border: 1px solid var(--border-hi);
+  background: rgba(255,255,255,0.04);
+  backdrop-filter: blur(var(--blur-light));
+  color: var(--text-2); font-size: 10px; font-weight: 600;
+  letter-spacing: 0.04em; white-space: nowrap;
+  transition: all 0.15s ease; line-height: 1.5;
+}
+.fl-btn:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: var(--border-glow); color: var(--text);
+  box-shadow: 0 0 12px rgba(255,152,67,0.08);
+}
+.fl-btn--primary {
+  background: rgba(255,138,61,0.20); border-color: rgba(255,168,92,0.38);
+  color: var(--accent); font-weight: 700;
+}
+.fl-btn--primary:hover {
+  background: rgba(255,138,61,0.30); border-color: rgba(255,168,92,0.55);
+  box-shadow: 0 0 20px rgba(255,152,67,0.18);
+}
+.fl-btn--accent {
+  background: transparent; border-color: rgba(255,214,167,0.22); color: var(--cyan);
+}
+.fl-btn--accent:hover {
+  background: rgba(255,214,167,0.06); border-color: rgba(255,214,167,0.40);
+  box-shadow: 0 0 16px rgba(255,214,167,0.08);
+}
+.fl-btn--danger {
+  background: rgba(255,76,76,0.12); border-color: rgba(255,76,76,0.35);
+  color: #FF6B6B; font-weight: 700;
+}
+.fl-btn--danger:hover {
+  background: rgba(255,76,76,0.20); border-color: rgba(255,76,76,0.55);
+  box-shadow: 0 0 16px rgba(255,76,76,0.12);
+}
+.fl-btn[disabled],.fl-btn.ng-disabled { opacity:0.22; cursor:default; pointer-events:none }
+
+/* Unit toggle */
+.fl-unit-toggle {
+  display:flex; align-items:center; gap:5px; cursor:pointer; user-select:none;
+  padding:4px 10px; border-radius:var(--r-sm);
+  border:1px solid var(--border); background:rgba(255,255,255,0.03);
+}
+.fl-unit-label { font-size:9px; color:var(--text-3); transition:color 0.15s; font-weight:600; letter-spacing:0.06em }
+.fl-unit-label.active { color:var(--text) }
+.fl-toggle {
+  width:28px; height:14px; background:rgba(255,255,255,0.04);
+  border:1px solid var(--border-hi); border-radius:7px;
+  position:relative; transition:all 0.2s ease
+}
+.fl-toggle.on { background:rgba(255,152,67,0.18); border-color:rgba(255,152,67,0.42) }
+.fl-toggle-thumb {
+  position:absolute; top:2px; left:2px;
+  width:8px; height:8px; border-radius:50%;
+  background:var(--text-3); transition:all 0.18s ease
+}
+.fl-toggle.on .fl-toggle-thumb { left:16px; background:var(--accent) }
+
+/* ═══ BODY ═══ */
+.fl-body { flex:1; display:flex; overflow:hidden; min-height:0 }
+
+/* ═══ SIDEBAR — frosted glass ═══ */
+.fl-sidebar {
+  width: 52px; flex-shrink:0;
+  background: var(--bg-sidebar);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  border-right: 1px solid var(--border);
+  display:flex; flex-direction:column; align-items:center;
+  padding: 12px 0; gap:2px; user-select:none;
+}
+.fl-nav-item {
+  width:38px; height:38px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:3px; border-radius:var(--r-sm);
+  color:var(--text-3); border:1px solid transparent;
+  transition: all 0.15s ease;
+}
+.fl-nav-item:hover { color:var(--text-2); background:rgba(255,255,255,0.04) }
+.fl-nav-item.active {
+  color:var(--accent);
+  background: rgba(255,152,67,0.08);
+  border-color:rgba(255,152,67,0.18);
+  box-shadow: 0 0 16px rgba(255,152,67,0.08);
+}
+.fl-nav-icon { font-size:13px; line-height:1; display:flex; align-items:center; justify-content:center }
+.fl-nav-label { font-size:6.5px; letter-spacing:0.12em; text-transform:uppercase; font-weight:600 }
+.fl-nav-sep { width:22px; height:1px; background:var(--border); margin:4px 0; flex-shrink:0 }
+
+/* ═══ MAIN ═══ */
+.fl-main { flex:1; display:flex; flex-direction:column; overflow:hidden; min-width:0; min-height:0 }
+.fl-content { flex:1; overflow:hidden; display:flex; flex-direction:column; min-width:0; min-height:0 }
+.fl-tab-panel { flex:1; display:flex; flex-direction:column; overflow:hidden }
+
+/* Panel header */
+.fl-panel-header {
+  display:flex; align-items:center; padding:6px 14px;
+  border-bottom:1px solid var(--border);
+  flex-shrink:0; gap:10px; min-height:34px;
+  background: var(--bg-topbar);
+  backdrop-filter: blur(var(--blur-light));
+  position:relative; z-index:5;
+}
+.fl-panel-title {
+  font-size:8.5px; font-weight:700; color:var(--text-3);
+  letter-spacing:0.20em; text-transform:uppercase
+}
+.fl-panel-actions { display:flex; gap:5px; margin-left:auto; align-items:center; flex-wrap:wrap }
+.fl-panel-actions,
+.fl-plot-sidecar,
+.fl-plot-card,
+.fl-card-actions,
+.fl-log-option-row,
+.fl-log-seg,
+.fl-plot-legend {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  pointer-events:auto;
+}
+
+/* ═══ INPUTS LAYOUT ═══ */
+.fl-inputs-layout { display:flex; flex:1; overflow:hidden }
+
+/* Canvas */
+.fl-canvas-wrap { flex:1; padding:6px; display:flex; min-width:0; min-height:0 }
+.fl-canvas-wrap--full { flex:1 1 auto; height:100% }
+.fl-canvas {
+  width:100%; height:100%; display:block; flex:1; min-height:0;
+  border-radius:var(--r-md);
+  border:1px solid var(--border);
+  background: var(--canvas-bg);
+}
+#fl-geometry-canvas {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  filter: grayscale(0.22) saturate(0.74) brightness(1.08) contrast(1.05);
+  touch-action:none;
+  cursor:grab;
+}
+.fl-inputs-layout > .fl-canvas-wrap {
+  padding: 0;
+}
+
+/* ═══ METRICS PANEL — Glassmorphism cards ═══ */
+.fl-metrics-panel {
+  width:200px; min-width:168px; flex-shrink:0;
+  background:var(--bg-sidebar);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  border-left:1px solid var(--border);
+  overflow-y:auto; padding:8px 7px;
+  display:flex; flex-direction:column; gap:3px;
+}
+
+/* Hero card — frosted glass with glow */
+.fl-metric-card--hero {
+  background: var(--bg-glass);
+  backdrop-filter: blur(var(--blur));
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: var(--r-md);
+  padding: 16px 14px 13px;
+  display:flex; flex-direction:column; gap:4px;
+  transition: all 0.25s ease;
+  flex-shrink:0; margin-bottom:4px;
+  position: relative; overflow: hidden;
+}
+.fl-metric-card--hero::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background: linear-gradient(90deg, transparent 10%, rgba(255,152,67,0.28) 50%, transparent 90%);
+}
+.fl-metric-card--hero.fl-metric-card--hi {
+  border-color:rgba(255,152,67,0.20);
+  box-shadow:
+    0 0 30px rgba(255,152,67,0.08),
+    inset 0 0 40px rgba(255,152,67,0.04);
+}
+.fl-metric-card--hero .fl-metric-label {
+  font-size: 7.5px; letter-spacing:0.22em;
+  text-transform:uppercase; color:var(--text-3); font-weight:700
+}
+.fl-metric-card--hero .fl-metric-value {
+  font-size: 38px; font-weight:800; color:var(--accent); line-height:1;
+  font-variant-numeric:tabular-nums; letter-spacing:-0.02em;
+  text-shadow: 0 0 30px rgba(255,152,67,0.28), 0 0 60px rgba(255,152,67,0.10);
+}
+
+/* Section label */
+.fl-metric-section {
+  font-size:7px; letter-spacing:0.22em; text-transform:uppercase;
+  color:var(--text-3); font-weight:700;
+  padding:10px 6px 4px; flex-shrink:0;
+  border-top:1px solid var(--border); margin-top:2px;
+}
+.fl-metric-section:first-of-type { border-top:none; margin-top:0; padding-top:4px }
+
+/* Metric card — glass row */
+.fl-metric-card {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:5px 10px;
+  background:transparent;
+  border-radius:var(--r-xs); border:1px solid transparent;
+  transition: all 0.12s ease;
+  flex-shrink:0;
+}
+.fl-metric-card:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border);
+}
+.fl-metric-label {
+  color:var(--text-3); font-size:8.5px; letter-spacing:0.08em;
+  text-transform:uppercase; flex-shrink:0; margin-right:8px; font-weight:600
+}
+.fl-metric-value {
+  color:var(--text); font-size:11.5px; font-weight:600;
+  font-variant-numeric:tabular-nums; text-align:right; letter-spacing:0.01em
+}
+.fl-metric-sub { font-size:8.5px; color:var(--text-3); font-weight:400; margin-left:3px }
+
+/* ═══ LOGGING ═══ */
+.fl-log-status {
+  display:flex; align-items:center; gap:10px; padding:6px 14px;
+  background:var(--danger-soft);
+  border-bottom:1px solid rgba(255,76,76,0.10);
+  font-size:10.5px; flex-shrink:0;
+  position:relative; z-index:5;
+}
+.fl-log-badge { color:var(--danger); font-weight:700; animation:fl-blink 1s step-start infinite }
+@keyframes fl-blink{0%,100%{opacity:1}50%{opacity:0}}
+.fl-log-table-wrap { flex:1; overflow:auto; padding:8px }
+.fl-log-table { width:100%; border-collapse:collapse; font-size:10.5px }
+.fl-log-table th {
+  padding:5px 10px; text-align:left; color:var(--text-3);
+  border-bottom:1px solid var(--border); white-space:nowrap;
+  font-weight:700; letter-spacing:0.14em; text-transform:uppercase; font-size:7.5px;
+  position:sticky; top:0; background:var(--bg)
+}
+.fl-log-table td {
+  padding:4px 10px; color:var(--text-2);
+  border-bottom:1px solid rgba(255,255,255,0.03); font-variant-numeric:tabular-nums
+}
+.fl-log-table tr:hover td { background:rgba(255,255,255,0.03) }
+.fl-empty-state { padding:48px; text-align:center; color:var(--text-3); font-size:11px }
+
+/* ═══ PLOT ═══ */
+.fl-channel-toggle {
+  display:flex; align-items:center; gap:4px; cursor:pointer; user-select:none;
+  font-size:9px; color:var(--text-2); padding:4px 9px;
+  border-radius:var(--r-sm); border:1px solid var(--border);
+  background:rgba(255,255,255,0.03);
+  transition: all 0.12s ease
+}
+.fl-channel-toggle:hover { border-color:var(--border-glow); color:var(--text) }
+.fl-channel-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0 }
+.fl-channel-label--off { opacity:0.22; text-decoration:line-through }
+.fl-plot-shell {
+  flex:1; min-height:0; display:flex; gap:10px; padding:10px; overflow:hidden;
+}
+.fl-plot-main {
+  flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px;
+  position:relative; z-index:1;
+}
+.fl-plot-stage {
+  position:relative; flex:1; min-height:0; padding:8px; display:flex; overflow:hidden;
+  border-radius:var(--r-md);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)),
+    radial-gradient(circle at top, rgba(255,214,167,0.06), transparent 42%);
+  border:1px solid rgba(255,255,255,0.05);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 12px 32px rgba(0,0,0,0.18);
+}
+.fl-plot-stage::before {
+  content:''; pointer-events:none; position:absolute; inset:8px;
+  border-radius:var(--r-md);
+  border:1px solid rgba(255,255,255,0.04);
+}
+.fl-plot-stage::after {
+  content:''; pointer-events:none; position:absolute; inset:8px;
+  border-radius:var(--r-md);
+  box-shadow: inset 0 0 42px rgba(0,0,0,0.32);
+}
+.fl-plot-caption {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:0 4px;
+}
+.fl-plot-caption-label {
+  color:var(--text-3); font-size:7px; font-weight:700;
+  letter-spacing:0.22em; text-transform:uppercase;
+}
+.fl-plot-caption-value {
+  color:rgba(240,242,248,0.82); font-size:9px; font-weight:600; letter-spacing:0.04em;
+}
+.fl-plot-sidecar {
+  width:242px; min-width:242px; flex-shrink:0;
+  min-height:0; display:flex; flex-direction:column; gap:8px; overflow:auto;
+  position:relative; z-index:6;
+}
+.fl-plot-card {
+  padding:12px 12px 11px;
+  border-radius:var(--r-md);
+  background:var(--bg-glass);
+  border:1px solid rgba(255,255,255,0.05);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+  position:relative; z-index:6;
+}
+.fl-plot-card-title {
+  color:var(--text-3); font-size:7px; font-weight:700;
+  letter-spacing:0.22em; text-transform:uppercase; margin-bottom:8px;
+}
+.fl-plot-card-head {
+  width:100%;
+  margin:0;
+}
+.fl-plot-card-body {
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding-top:7px;
+}
+.fl-plot-kpi {
+  display:flex; justify-content:space-between; align-items:baseline;
+  padding:5px 0; border-top:1px solid rgba(255,255,255,0.04);
+}
+.fl-plot-kpi:first-of-type { border-top:none; padding-top:0; }
+.fl-plot-kpi-label {
+  color:var(--text-3); font-size:8px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase;
+}
+.fl-plot-kpi-value {
+  color:rgba(245,247,250,0.88); font-size:11px; font-weight:700; font-variant-numeric:tabular-nums;
+}
+.fl-plot-kpi-value--accent { color:var(--cyan); text-shadow:0 0 16px rgba(255,214,167,0.12); }
+.fl-plot-kpi-value--ready { color:rgba(245,247,250,0.88); }
+.fl-plot-kpi-value--armed { color:var(--accent); text-shadow:0 0 16px rgba(255,152,67,0.16); }
+.fl-plot-kpi-value--paused { color:rgba(245,214,122,0.92); }
+.fl-plot-kpi-value--rec {
+  color:var(--danger);
+  text-shadow:0 0 18px rgba(255,76,76,0.18);
+  animation:fl-blink 1s step-start infinite;
+}
+.fl-session-status {
+  display:inline-flex; align-items:center; gap:6px;
+  color:rgba(245,247,250,0.88); font-size:11px; font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.fl-session-status--ready { color:rgba(245,247,250,0.88); }
+.fl-session-status--armed {
+  color:var(--accent);
+  text-shadow:0 0 14px rgba(255,152,67,0.14);
+}
+.fl-session-status--paused {
+  color:rgba(245,214,122,0.94);
+}
+.fl-session-status--rec {
+  color:rgba(255,118,118,0.98);
+  text-shadow:0 0 18px rgba(255,76,76,0.18);
+}
+.fl-session-status-dot {
+  width:7px; height:7px; border-radius:50%;
+  flex:0 0 auto;
+  background:var(--danger);
+  box-shadow:0 0 12px rgba(255,76,76,0.42);
+  animation:fl-blink 1s step-start infinite;
+}
+.fl-status-chip {
+  display:inline-flex; align-items:center; gap:7px;
+  padding:4px 9px 4px 8px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,0.06);
+  background:rgba(255,255,255,0.03);
+  font-size:9px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase;
+}
+.fl-status-chip--ready {
+  color:rgba(240,242,248,0.82);
+  border-color:rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+}
+.fl-status-chip--armed {
+  color:var(--accent);
+  border-color:rgba(255,152,67,0.22);
+  background:rgba(255,152,67,0.10);
+  box-shadow:0 0 16px rgba(255,152,67,0.10);
+}
+.fl-status-chip--paused {
+  color:rgba(245,214,122,0.94);
+  border-color:rgba(245,214,122,0.18);
+  background:rgba(245,214,122,0.08);
+}
+.fl-status-chip--rec {
+  color:rgba(255,118,118,0.98);
+  border-color:rgba(255,76,76,0.22);
+  background:rgba(255,76,76,0.10);
+  box-shadow:0 0 18px rgba(255,76,76,0.10);
+}
+.fl-status-chip-dot {
+  width:7px; height:7px; border-radius:50%;
+  flex:0 0 auto;
+  background:rgba(220,224,232,0.46);
+  box-shadow:0 0 0 1px rgba(255,255,255,0.06);
+}
+.fl-status-chip-dot--ready {
+  background:rgba(220,224,232,0.46);
+}
+.fl-status-chip-dot--armed {
+  background:var(--accent);
+  box-shadow:0 0 10px rgba(255,152,67,0.48);
+}
+.fl-status-chip-dot--paused {
+  background:rgba(245,214,122,0.94);
+  box-shadow:0 0 10px rgba(245,214,122,0.28);
+}
+.fl-status-chip-dot--rec {
+  background:var(--danger);
+  box-shadow:0 0 12px rgba(255,76,76,0.42);
+  animation:fl-blink 1s step-start infinite;
+}
+.fl-plot-legend {
+  display:flex; flex-direction:column; gap:6px;
+}
+.fl-plot-legend-item {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:6px 8px; border-radius:var(--r-sm);
+  background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.04);
+}
+.fl-plot-legend-item--toggle {
+  cursor:pointer;
+  transition:border-color 120ms ease, background 120ms ease, opacity 120ms ease;
+}
+.fl-plot-legend-item--toggle:hover {
+  border-color:var(--border-glow);
+  background:rgba(255,255,255,0.03);
+}
+.fl-plot-legend-item--off { opacity:0.44; }
+.fl-plot-legend-meta {
+  display:flex; align-items:center; gap:7px; min-width:0;
+}
+.fl-plot-legend-name {
+  color:rgba(240,242,248,0.78); font-size:8.5px; font-weight:600; letter-spacing:0.06em;
+  text-transform:uppercase;
+}
+.fl-plot-legend-state {
+  color:var(--text-3); font-size:7px; font-weight:700; letter-spacing:0.16em; text-transform:uppercase;
+}
+.fl-signal-groups {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.fl-signal-group {
+  border:1px solid rgba(255,255,255,0.05);
+  border-radius:var(--r-sm);
+  background:rgba(255,255,255,0.015);
+  overflow:hidden;
+}
+.fl-signal-group-head {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:8px 9px;
+  border:0;
+  background:rgba(255,255,255,0.02);
+  color:inherit;
+  text-align:left;
+  transition:background 120ms ease, border-color 120ms ease;
+}
+.fl-signal-group-head:hover {
+  background:rgba(255,255,255,0.035);
+}
+.fl-signal-group-meta {
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+  min-width:0;
+}
+.fl-signal-group-title {
+  color:rgba(238,242,248,0.86);
+  font-size:8px;
+  font-weight:700;
+  letter-spacing:0.10em;
+  text-transform:uppercase;
+}
+.fl-signal-group-detail {
+  color:rgba(154,164,180,0.54);
+  font-size:6.5px;
+  font-weight:600;
+  letter-spacing:0.16em;
+  text-transform:uppercase;
+}
+.fl-signal-group-right {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-shrink:0;
+}
+.fl-signal-group-count {
+  color:rgba(170,178,190,0.52);
+  font-size:7px;
+  font-weight:700;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+}
+.fl-signal-group-count--active {
+  color:rgba(236,241,246,0.82);
+}
+.fl-signal-group-caret {
+  width:8px;
+  height:8px;
+  border-right:1px solid rgba(210,218,228,0.46);
+  border-bottom:1px solid rgba(210,218,228,0.46);
+  transform:rotate(45deg);
+  transition:transform 120ms ease, opacity 120ms ease;
+  opacity:0.84;
+}
+.fl-signal-group-caret.is-open {
+  transform:rotate(-135deg) translate(-1px, 1px);
+}
+.fl-signal-group-body {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:6px;
+  border-top:1px solid rgba(255,255,255,0.04);
+}
+.fl-signal-row {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:6px 7px;
+  border:1px solid rgba(255,255,255,0.03);
+  border-radius:4px;
+  background:rgba(255,255,255,0.018);
+  color:inherit;
+  text-align:left;
+  transition:background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+.fl-signal-row:hover {
+  border-color:rgba(255,255,255,0.07);
+  background:rgba(255,255,255,0.032);
+}
+.fl-signal-row--off {
+  opacity:0.42;
+}
+.fl-signal-row-main {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+}
+.fl-signal-row-label {
+  color:rgba(238,242,248,0.76);
+  font-size:8px;
+  font-weight:600;
+  letter-spacing:0.05em;
+  text-transform:uppercase;
+}
+.fl-signal-row-state {
+  color:rgba(178,186,198,0.56);
+  font-size:7px;
+  font-weight:700;
+  letter-spacing:0.04em;
+  flex-shrink:0;
+}
+.fl-card-actions {
+  display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;
+}
+.fl-card-actions .fl-btn {
+  flex:1 1 auto; text-align:center;
+}
+.fl-log-option-row {
+  display:flex; align-items:center; gap:8px;
+  padding:7px 0; border-top:1px solid rgba(255,255,255,0.04);
+}
+.fl-log-option-row:first-of-type { border-top:none; padding-top:0; }
+.fl-log-option-row--nested {
+  padding-left:18px;
+}
+.fl-log-option-row--nested .fl-log-option-label {
+  color:rgba(180,186,200,0.56);
+}
+.fl-log-option-label {
+  color:var(--text-3); font-size:8px; font-weight:600; letter-spacing:0.08em;
+  text-transform:uppercase; min-width:0; flex:1 1 auto;
+}
+.fl-log-chip {
+  padding:4px 10px; border-radius:999px;
+  border:1px solid rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+  color:var(--text-3); font-size:8px; font-weight:700; letter-spacing:0.10em;
+  text-transform:uppercase; transition:all 120ms ease;
+  position:relative; z-index:7;
+}
+.fl-log-chip:hover { border-color:var(--border-glow); color:var(--text-2); }
+.fl-log-chip--on {
+  color:var(--accent);
+  background:rgba(255,152,67,0.12);
+  border-color:rgba(255,152,67,0.26);
+}
+.fl-log-input-wrap {
+  display:flex; align-items:center; gap:6px;
+}
+.fl-log-select-wrap {
+  position:relative;
+  min-width:112px;
+  pointer-events:auto;
+  z-index:7;
+}
+.fl-log-select-wrap::after {
+  content:'';
+  position:absolute;
+  right:10px;
+  top:50%;
+  width:0;
+  height:0;
+  margin-top:-2px;
+  border-left:4px solid transparent;
+  border-right:4px solid transparent;
+  border-top:5px solid rgba(240,242,248,0.48);
+  pointer-events:none;
+}
+.fl-log-select {
+  width:100%;
+  padding:5px 28px 5px 9px;
+  border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+  color:var(--text);
+  font-size:10px;
+  font-weight:600;
+  appearance:none;
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  pointer-events:auto;
+  cursor:pointer;
+  position:relative;
+  z-index:7;
+}
+.fl-log-select:focus {
+  outline:none;
+  border-color:var(--border-glow);
+  box-shadow:0 0 0 1px rgba(255,152,67,0.10);
+}
+.fl-log-dropdown {
+  min-width:112px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:5px 9px;
+  border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+  color:var(--text);
+  font-size:10px;
+  font-weight:600;
+}
+.fl-log-dropdown-caret {
+  width:0;
+  height:0;
+  border-left:4px solid transparent;
+  border-right:4px solid transparent;
+  border-top:5px solid rgba(240,242,248,0.48);
+  transition:transform 120ms ease;
+}
+.fl-log-dropdown[aria-expanded="true"] .fl-log-dropdown-caret {
+  transform:rotate(180deg);
+}
+.fl-log-option-menu {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  padding:6px 0 0 18px;
+}
+.fl-log-option-choice {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  width:100%;
+  padding:7px 10px;
+  border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,0.06);
+  background:rgba(255,255,255,0.02);
+  color:rgba(240,242,248,0.78);
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  text-align:left;
+}
+.fl-log-option-choice:hover {
+  border-color:var(--border-glow);
+  background:rgba(255,255,255,0.03);
+}
+.fl-log-option-choice--on {
+  color:var(--cyan);
+  border-color:rgba(255,214,167,0.20);
+  background:rgba(255,152,67,0.10);
+  box-shadow:0 0 16px rgba(255,152,67,0.10);
+}
+.fl-log-option-choice-state {
+  color:var(--text-3);
+  font-size:7px;
+  font-weight:700;
+  letter-spacing:0.16em;
+}
+.fl-log-input {
+  width:74px; padding:5px 7px;
+  border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.03);
+  color:var(--text); font-size:10px; font-weight:600;
+}
+.fl-log-input:focus {
+  outline:none; border-color:var(--border-glow);
+  box-shadow:0 0 0 1px rgba(255,152,67,0.10);
+}
+.fl-log-input-unit {
+  color:var(--text-3); font-size:8px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase;
+}
+.fl-tab-panel--log,
+.fl-tab-panel--log * {
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+}
+.fl-tab-panel--log .fl-panel-header {
+  padding:6px 12px;
+  background:transparent;
+  border-bottom:1px solid rgba(255,255,255,0.03);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.fl-tab-panel--log .fl-panel-title,
+.fl-tab-panel--log .fl-plot-card-title,
+.fl-tab-panel--log .fl-plot-kpi-label,
+.fl-tab-panel--log .fl-log-option-label,
+.fl-tab-panel--log .fl-signal-group-title,
+.fl-tab-panel--log .fl-signal-group-detail,
+.fl-tab-panel--log .fl-signal-group-count,
+.fl-tab-panel--log .fl-signal-row-label {
+  font-family:var(--font-ui);
+}
+.fl-tab-panel--log .fl-panel-title {
+  color:rgba(220,226,236,0.82);
+  font-size:8.75px;
+  letter-spacing:0.18em;
+}
+.fl-tab-panel--log .fl-panel-actions .fl-btn {
+  padding:4px 10px;
+  border-radius:4px;
+  border-color:rgba(255,255,255,0.08);
+  background:rgba(255,255,255,0.025);
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.fl-tab-panel--log .fl-panel-actions .fl-btn:hover {
+  background:rgba(255,255,255,0.045);
+  box-shadow:none;
+}
+.fl-tab-panel--log .fl-panel-actions .fl-btn--primary {
+  background:rgba(255,152,67,0.11);
+  border-color:rgba(255,152,67,0.22);
+}
+.fl-tab-panel--log .fl-panel-actions .fl-btn--accent {
+  background:rgba(255,214,167,0.06);
+  border-color:rgba(255,152,67,0.18);
+}
+.fl-tab-panel--log .fl-panel-actions .fl-btn--danger {
+  background:rgba(255,76,76,0.08);
+  border-color:rgba(255,76,76,0.18);
+}
+.fl-tab-panel--log .fl-plot-shell {
+  gap:6px;
+  padding:4px 6px 6px 0;
+}
+.fl-tab-panel--log .fl-plot-main {
+  gap:0;
+  padding:0;
+  background:none;
+  box-shadow:none;
+}
+.fl-tab-panel--log .fl-plot-stage {
+  padding:0;
+  border-radius:0;
+  background:transparent;
+  border:none;
+  box-shadow:none;
+  overflow:visible;
+}
+.fl-tab-panel--log .fl-canvas-wrap {
+  padding:0;
+  background:none;
+}
+.fl-tab-panel--log #fl-log-canvas {
+  border:none;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.fl-tab-panel--log .fl-plot-stage::before {
+  display:none;
+}
+.fl-tab-panel--log .fl-plot-stage::after {
+  display:none;
+}
+.fl-tab-panel--log .fl-canvas-wrap::after {
+  display:none;
+}
+.fl-tab-panel--log .fl-plot-sidecar {
+  width:232px;
+  min-width:232px;
+  gap:7px;
+}
+.fl-tab-panel--log .fl-plot-card {
+  padding:10px 11px;
+  border-radius:6px;
+  background:linear-gradient(180deg, rgba(34,36,40,0.97), rgba(24,26,30,0.97));
+  border:1px solid rgba(255,255,255,0.08);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.025);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.fl-tab-panel--log .fl-plot-card-title {
+  margin-bottom:7px;
+  color:rgba(192,200,212,0.76);
+  font-size:7px;
+  letter-spacing:0.20em;
+}
+.fl-tab-panel--log .fl-plot-card-head {
+  padding:7px 8px;
+  margin:-1px -1px 0;
+  border-radius:5px;
+  background:rgba(255,255,255,0.016);
+}
+.fl-tab-panel--log .fl-plot-card-head:hover {
+  background:rgba(255,255,255,0.028);
+}
+.fl-tab-panel--log .fl-plot-card-body {
+  padding-top:8px;
+}
+.fl-tab-panel--log .fl-plot-kpi {
+  padding:4px 0;
+  border-top:1px solid rgba(255,255,255,0.035);
+}
+.fl-tab-panel--log .fl-plot-kpi-label,
+.fl-tab-panel--log .fl-log-option-label {
+  color:rgba(182,190,202,0.72);
+  font-size:7.5px;
+  letter-spacing:0.10em;
+}
+.fl-tab-panel--log .fl-plot-kpi-value,
+.fl-tab-panel--log .fl-session-status,
+.fl-tab-panel--log .fl-log-chip,
+.fl-tab-panel--log .fl-log-dropdown,
+.fl-tab-panel--log .fl-log-option-choice,
+.fl-tab-panel--log .fl-signal-row-state,
+.fl-tab-panel--log .fl-log-input {
+  font-family:var(--font-ui);
+}
+.fl-tab-panel--log .fl-plot-kpi-value,
+.fl-tab-panel--log .fl-session-status {
+  color:rgba(244,247,250,0.94);
+  font-size:11px;
+  font-weight:700;
+  text-shadow:none;
+}
+.fl-tab-panel--log .fl-session-status-dot {
+  width:6px;
+  height:6px;
+  box-shadow:0 0 8px rgba(255,76,76,0.28);
+}
+.fl-tab-panel--log .fl-signal-group {
+  border-radius:5px;
+  border-color:rgba(255,255,255,0.045);
+  background:rgba(255,255,255,0.012);
+}
+.fl-tab-panel--log .fl-signal-group-head {
+  padding:7px 8px;
+  background:rgba(255,255,255,0.016);
+}
+.fl-tab-panel--log .fl-signal-group-head:hover {
+  background:rgba(255,255,255,0.028);
+}
+.fl-tab-panel--log .fl-signal-group-title {
+  color:rgba(238,242,248,0.90);
+  font-size:8px;
+  letter-spacing:0.10em;
+}
+.fl-tab-panel--log .fl-signal-group-detail {
+  color:rgba(164,174,188,0.62);
+  font-size:6.5px;
+  letter-spacing:0.14em;
+}
+.fl-tab-panel--log .fl-signal-group-count {
+  color:rgba(202,210,220,0.76);
+  font-size:7px;
+  letter-spacing:0.12em;
+}
+.fl-tab-panel--log .fl-signal-group-body {
+  gap:3px;
+  padding:5px;
+  border-top:1px solid rgba(255,255,255,0.03);
+}
+.fl-tab-panel--log .fl-signal-row {
+  padding:5px 6px;
+  border-radius:4px;
+  border-color:rgba(255,255,255,0.028);
+  background:rgba(255,255,255,0.012);
+}
+.fl-tab-panel--log .fl-signal-row:hover {
+  border-color:rgba(255,255,255,0.06);
+  background:rgba(255,255,255,0.022);
+}
+.fl-tab-panel--log .fl-signal-row-label {
+  color:rgba(236,241,246,0.86);
+  font-size:8px;
+  letter-spacing:0.05em;
+}
+.fl-tab-panel--log .fl-signal-row-state {
+  color:rgba(224,230,238,0.84);
+  font-size:7.5px;
+  font-weight:600;
+}
+.fl-tab-panel--log .fl-log-option-row {
+  padding:6px 0;
+  border-top:1px solid rgba(255,255,255,0.035);
+}
+.fl-tab-panel--log .fl-log-option-row--nested {
+  padding-left:16px;
+}
+.fl-tab-panel--log .fl-log-chip,
+.fl-tab-panel--log .fl-log-dropdown,
+.fl-tab-panel--log .fl-log-option-choice,
+.fl-tab-panel--log .fl-log-input {
+  border-radius:4px;
+  border-color:rgba(255,255,255,0.07);
+  background:rgba(255,255,255,0.022);
+  box-shadow:none;
+}
+.fl-tab-panel--log .fl-log-chip {
+  padding:4px 8px;
+  font-size:8px;
+  letter-spacing:0.10em;
+}
+.fl-tab-panel--log .fl-log-chip--on {
+  background:rgba(255,152,67,0.10);
+  border-color:rgba(255,152,67,0.22);
+}
+.fl-tab-panel--log .fl-log-option-menu {
+  border-radius:5px;
+  background:rgba(24,26,30,0.98);
+  border:1px solid rgba(255,255,255,0.07);
+  box-shadow:0 10px 22px rgba(0,0,0,0.18);
+}
+.fl-tab-panel--log .fl-log-option-choice {
+  padding:7px 9px;
+  color:rgba(240,242,248,0.78);
+  font-size:9px;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+}
+.fl-tab-panel--log .fl-log-option-choice:hover {
+  background:rgba(255,255,255,0.025);
+}
+.fl-log-seg {
+  display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
+}
+.fl-log-seg-btn {
+  padding:6px 8px; border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,0.06);
+  background:rgba(255,255,255,0.03);
+  color:var(--text-3); font-size:8px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase;
+  transition:all 120ms ease;
+  position:relative; z-index:7;
+}
+.fl-log-seg-btn:hover { border-color:var(--border-glow); color:var(--text-2); }
+.fl-log-seg-btn--on {
+  color:var(--cyan);
+  border-color:rgba(255,214,167,0.20);
+  background:rgba(255,152,67,0.10);
+  box-shadow:0 0 16px rgba(255,152,67,0.10);
+}
+.fl-log-badge--paused { color:rgba(245,214,122,0.92); animation:none; }
+.fl-log-badge--armed { color:var(--accent); animation:none; }
+#fl-log-canvas {
+  pointer-events:auto;
+  cursor:crosshair;
+  touch-action:none;
+}
+
+/* ═══ DEBUG ═══ */
+.fl-debug-content { flex:1; overflow:auto; padding:10px }
+.fl-debug-pre {
+  background:rgba(255,255,255,0.02);
+  border:1px solid var(--border);
+  border-radius:var(--r-md); padding:14px;
+  font-family:'Cascadia Code','Consolas',monospace; font-size:9.5px;
+  color:var(--text-2); white-space:pre; overflow:auto; tab-size:2
+}
+
+/* ═══ SCROLLBAR ═══ */
+::-webkit-scrollbar { width:3px; height:3px }
+::-webkit-scrollbar-track { background:transparent }
+::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.08); border-radius:2px }
+::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,0.15) }
+
+/* ═══ FADE EDGES on canvas ═══ */
+.fl-canvas-wrap { position:relative }
+.fl-canvas-wrap::after {
+  content:''; pointer-events:none;
+  position:absolute; inset:6px;
+  border-radius:var(--r-md);
+  box-shadow: inset 0 0 30px 10px var(--bg);
+  opacity:0.4;
+}
+</style>
+
+  <!-- TOP BAR -->
+  <header class="fl-topbar">
+    <div class="fl-logo-mark">
+      <svg viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="6" width="12" height="1.5"/>
+        <rect x="1" y="3" width="12" height="1.5" opacity="0.45"/>
+        <circle cx="4" cy="6.75" r="1.4"/>
+        <circle cx="10" cy="3.75" r="1.4"/>
+        <circle cx="7" cy="11" r="1.1" opacity="0.65"/>
+      </svg>
+    </div>
+    <div class="fl-title-block">
+      <span class="fl-title">DankeQT 4-Link Analyzer</span>
+      <span class="fl-title-sub">Suspension Geometry · CAD Right-Side View · Input Fix V5</span>
+    </div>
+    <div class="fl-topbar-actions">
+      <button class="fl-btn fl-btn--primary" ng-click="doRefresh()">Refresh</button>
+      <button class="fl-btn fl-btn--accent" onclick="return window._fourlinkDevReloadAll ? window._fourlinkDevReloadAll() : false">Reload Lua + UI</button>
+      <button class="fl-btn" ng-click="doReset()">Reset</button>
+      <label class="fl-unit-toggle" ng-click="toggleUnit()">
+        <span class="fl-unit-label" ng-class="{active: useMetric}">M</span>
+        <div class="fl-toggle" ng-class="{on: !useMetric}">
+          <div class="fl-toggle-thumb"></div>
+        </div>
+        <span class="fl-unit-label" ng-class="{active: !useMetric}">IMP</span>
+      </label>
+    </div>
+  </header>
+
+  <!-- BODY -->
+  <div class="fl-body">
+    <aside class="fl-sidebar">
+      <a class="fl-nav-item" ng-class="{active: tab==='inputs'}" ng-click="setTab('inputs')">
+        <span class="fl-nav-icon">&#9670;</span>
+        <span class="fl-nav-label">Geo</span>
+      </a>
+      <div class="fl-nav-sep"></div>
+      <a class="fl-nav-item" ng-class="{active: tab==='logging'}" ng-click="setTab('logging')">
+        <span class="fl-nav-icon">&#9671;</span>
+        <span class="fl-nav-label">Log</span>
+      </a>
+      <a class="fl-nav-item" ng-class="{active: tab==='debug'}" ng-click="setTab('debug')">
+        <span class="fl-nav-icon">&#9632;</span>
+        <span class="fl-nav-label">DBG</span>
+      </a>
+    </aside>
+
+    <div class="fl-main">
+      <div class="fl-content">
+
+        <!-- INPUTS TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='inputs'">
+          <div class="fl-inputs-layout">
+            <div class="fl-canvas-wrap">
+              <svg id="fl-geometry-canvas" class="fl-canvas no-drag" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="fl-metrics-panel">
+              <div class="fl-metric-card--hero" ng-class="{'fl-metric-card--hi': hasNum(data.antiSquatPct)}">
+                <span class="fl-metric-label">Anti-Squat</span>
+                <span class="fl-metric-value">{{ hasNum(data.antiSquatPct) ? fmt0(data.antiSquatPct) + '%' : '\u2014' }}</span>
+              </div>
+              <div class="fl-metric-section">Geometry</div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">IC Length</span>
+                <span class="fl-metric-value">{{ fmtLen(data.icLengthIn) }}</span>
+              </div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">IC Height</span>
+                <span class="fl-metric-value">{{ fmtLen(data.icHeightIn) }}</span>
+              </div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Pinion</span>
+                <span class="fl-metric-value">{{ fmtDeg(data.pinionAngleDeg) }}</span>
+              </div>
+              <div class="fl-metric-section">Links</div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Upper</span>
+                <span class="fl-metric-value">{{ fmtLen(data.upperLenIn) }}<span class="fl-metric-sub"> {{ fmtDeg(data.upperDeg) }}</span></span>
+              </div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Lower</span>
+                <span class="fl-metric-value">{{ fmtLen(data.lowerLenIn) }}<span class="fl-metric-sub"> {{ fmtDeg(data.lowerDeg) }}</span></span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.separationIn)">
+                <span class="fl-metric-label">Sep.</span>
+                <span class="fl-metric-value">{{ fmtLen(data.separationIn) }}</span>
+              </div>
+              <div class="fl-metric-section">Vehicle</div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Wheelbase</span>
+                <span class="fl-metric-value">{{ fmtLen(data.wheelbaseIn) }}</span>
+              </div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Weight</span>
+                <span class="fl-metric-value">{{ fmtWeight() }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.frontPct)">
+                <span class="fl-metric-label">F / R</span>
+                <span class="fl-metric-value">{{ fmt0(data.frontPct) }} / {{ fmt0(data.rearPct) }}%</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.rideHeightFrontM)">
+                <span class="fl-metric-label">Ride F</span>
+                <span class="fl-metric-value">{{ fmtRideHeight(data.rideHeightFrontM) }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.rideHeightRearM)">
+                <span class="fl-metric-label">Ride R</span>
+                <span class="fl-metric-value">{{ fmtRideHeight(data.rideHeightRearM) }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.pitchDeg)">
+                <span class="fl-metric-label">Pitch</span>
+                <span class="fl-metric-value">{{ fmtDeg(data.pitchDeg) }}</span>
+              </div>
+              <div class="fl-metric-section">Live</div>
+              <div class="fl-metric-card">
+                <span class="fl-metric-label">Speed</span>
+                <span class="fl-metric-value">{{ fmtSpeed(data.speedMS) }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.engineRpm)">
+                <span class="fl-metric-label">RPM</span>
+                <span class="fl-metric-value">{{ fmt0(data.engineRpm) }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="data.gearIndex !== null && data.gearIndex !== undefined">
+                <span class="fl-metric-label">Gear</span>
+                <span class="fl-metric-value">{{ data.gearIndex }}</span>
+              </div>
+              <div class="fl-metric-card" ng-show="hasNum(data.boostKPa)">
+                <span class="fl-metric-label">Boost</span>
+                <span class="fl-metric-value">{{ fmtBoost(data.boostKPa) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LOGGING TAB -->
+        <div class="fl-tab-panel fl-tab-panel--log" ng-show="tab==='logging'">
+          <div class="fl-panel-header">
+            <span class="fl-panel-title">Data Log</span>
+            <div class="fl-panel-actions">
+              <button type="button" class="fl-btn fl-btn--primary" ng-hide="logState.active" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'startLog')">&#9654; Start</button>
+              <button type="button" class="fl-btn" ng-show="logState.active && !logState.paused" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'pauseLog')">Pause</button>
+              <button type="button" class="fl-btn fl-btn--accent" ng-show="logState.active && logState.paused" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'resumeLog')">Resume</button>
+              <button type="button" class="fl-btn fl-btn--danger" ng-show="logState.active" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'stopLog')">&#9646;&#9646; Stop</button>
+              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'exportCsv')">Export CSV</button>
+              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'clearLog')">Reset</button>
+            </div>
+          </div>
+          <div class="fl-plot-shell">
+            <div class="fl-plot-main">
+              <div class="fl-plot-stage">
+                <div class="fl-canvas-wrap fl-canvas-wrap--full">
+                  <canvas id="fl-log-canvas" class="fl-canvas"></canvas>
+                </div>
+              </div>
+            </div>
+            <aside class="fl-plot-sidecar">
+              <div class="fl-plot-card">
+                <div class="fl-plot-card-title">Session</div>
+                <div class="fl-plot-kpi">
+                  <span class="fl-plot-kpi-label">Status</span>
+                  <span class="fl-session-status"
+                        ng-class="{
+                          'fl-session-status--rec': logState.active && !logState.paused,
+                          'fl-session-status--paused': logState.active && logState.paused,
+                          'fl-session-status--armed': !logState.active && logOptions.autoStartOnTransbrake && logState.transbrakeArmed,
+                          'fl-session-status--ready': !logState.active && !(logOptions.autoStartOnTransbrake && logState.transbrakeArmed)
+                        }">
+                    <span class="fl-session-status-dot" ng-if="logState.active && !logState.paused"></span>
+                    <span>{{ logStatusLabel() }}</span>
+                  </span>
+                </div>
+                <div class="fl-plot-kpi">
+                  <span class="fl-plot-kpi-label">Samples</span>
+                  <span class="fl-plot-kpi-value">{{ logState.sampleCount }}</span>
+                </div>
+                <div class="fl-plot-kpi">
+                  <span class="fl-plot-kpi-label">Duration</span>
+                  <span class="fl-plot-kpi-value">{{ logDurationS() | number:1 }} s</span>
+                </div>
+                <div class="fl-plot-kpi">
+                  <span class="fl-plot-kpi-label">Distance</span>
+                  <span class="fl-plot-kpi-value">{{ fmtDistance(logState.distanceM) }}</span>
+                </div>
+              </div>
+              <div class="fl-plot-card">
+                <div class="fl-plot-card-title">Signals</div>
+                <div class="fl-signal-groups">
+                  <div class="fl-signal-group" ng-repeat="group in logSignalGroups track by group.key">
+                    <button
+                      type="button"
+                      class="fl-signal-group-head"
+                      ng-mousedown="$event.preventDefault(); $event.stopPropagation(); toggleLogSignalGroup(group.key)">
+                      <span class="fl-signal-group-meta">
+                        <span class="fl-signal-group-title">{{ group.label }}</span>
+                        <span class="fl-signal-group-detail">{{ group.detail }}</span>
+                      </span>
+                      <span class="fl-signal-group-right">
+                        <span class="fl-signal-group-count" ng-class="{'fl-signal-group-count--active': logSignalGroupActiveCount(group.key) > 0}">{{ logSignalGroupCountLabel(group) }}</span>
+                        <span class="fl-signal-group-caret" ng-class="{'is-open': isLogSignalGroupOpen(group.key)}"></span>
+                      </span>
+                    </button>
+                    <div class="fl-signal-group-body" ng-show="isLogSignalGroupOpen(group.key)">
+                      <button
+                        type="button"
+                        class="fl-signal-row"
+                        ng-class="{'fl-signal-row--off': !sig.enabled}"
+                        ng-repeat="sig in group.signals track by sig.key"
+                        ng-mousedown="$event.preventDefault(); $event.stopPropagation(); toggleLogChannelByKey(sig.key)">
+                        <span class="fl-signal-row-main">
+                          <span class="fl-channel-dot" ng-style="{'background': sig.color}"></span>
+                          <span class="fl-signal-row-label">{{ sig.label }}</span>
+                        </span>
+                        <span class="fl-signal-row-state">{{ sig.enabled ? logSignalReadout(sig) : 'Off' }}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="fl-plot-card">
+                <button
+                  type="button"
+                  class="fl-signal-group-head fl-plot-card-head"
+                  ng-mousedown="$event.preventDefault(); $event.stopPropagation(); toggleLogOptionsCard()">
+                  <span class="fl-signal-group-meta">
+                    <span class="fl-signal-group-title">Options</span>
+                    <span class="fl-signal-group-detail">{{ logOptionsSummary() }}</span>
+                  </span>
+                  <span class="fl-signal-group-right">
+                    <span class="fl-signal-group-caret" ng-class="{'is-open': logOptionsCardOpen}"></span>
+                  </span>
+                </button>
+                <div class="fl-plot-card-body" ng-show="logOptionsCardOpen">
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">TB Auto Start</span>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.autoStartOnTransbrake}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogAutoStart')">{{ logOptions.autoStartOnTransbrake ? 'On' : 'Off' }}</button>
+                  </div>
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">Stop On Brake</span>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnBrake}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopOnBrake')">{{ logOptions.stopOnBrake ? 'On' : 'Off' }}</button>
+                  </div>
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">Stop On Restart</span>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnMissionRestart}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopOnMissionRestart')">{{ logOptions.stopOnMissionRestart ? 'On' : 'Off' }}</button>
+                  </div>
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">Stop At Distance</span>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopAtDistance}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopAtDistance')">{{ logOptions.stopAtDistance ? 'On' : 'Off' }}</button>
+                  </div>
+                  <div class="fl-log-option-row fl-log-option-row--nested" ng-show="logOptions.stopAtDistance">
+                    <span class="fl-log-option-label">Distance</span>
+                    <div class="fl-log-input-wrap">
+                      <input class="fl-log-input" type="number" min="1" max="5000" step="1" ng-model="logOptions.stopDistanceDisplay" ng-disabled="!logOptions.stopAtDistance" ng-change="commitLogStopDistance()">
+                      <span class="fl-log-input-unit">{{ logStopDistanceUnit() }}</span>
+                    </div>
+                  </div>
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">X-Axis</span>
+                    <button type="button"
+                            class="fl-log-dropdown"
+                            aria-expanded="{{ logAxisMenuOpen ? 'true' : 'false' }}"
+                            onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogAxisMenu')">
+                      <span>{{ logAxisLabel() }}</span>
+                      <span class="fl-log-dropdown-caret"></span>
+                    </button>
+                  </div>
+                  <div class="fl-log-option-menu" ng-show="logAxisMenuOpen">
+                    <button type="button"
+                            class="fl-log-option-choice"
+                            ng-class="{'fl-log-option-choice--on': logOptions.xAxisMode === mode.key}"
+                            ng-repeat="mode in logAxisModes track by mode.key"
+                            ng-mousedown="$event.preventDefault(); $event.stopPropagation(); setLogAxisMode(mode.key)">
+                      <span>{{ mode.label }}</span>
+                      <span class="fl-log-option-choice-state">{{ logOptions.xAxisMode === mode.key ? 'On' : '' }}</span>
+                    </button>
+                  </div>
+                  <div class="fl-log-option-row">
+                    <span class="fl-log-option-label">Timelines</span>
+                    <button type="button"
+                            class="fl-log-dropdown"
+                            aria-expanded="{{ logTimelineMenuOpen ? 'true' : 'false' }}"
+                            onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogTimelineMenu')">
+                      <span>{{ logTimelineLabel() }}</span>
+                      <span class="fl-log-dropdown-caret"></span>
+                    </button>
+                  </div>
+                  <div class="fl-log-option-menu" ng-show="logTimelineMenuOpen">
+                    <button type="button"
+                            class="fl-log-option-choice"
+                            ng-class="{'fl-log-option-choice--on': marker.enabled}"
+                            ng-repeat="marker in logTimelineMarkers track by marker.key"
+                            ng-mousedown="$event.preventDefault(); $event.stopPropagation(); toggleLogTimelineMarker(marker.key)">
+                      <span>{{ marker.label }}</span>
+                      <span class="fl-log-option-choice-state">{{ marker.enabled ? 'On' : '' }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- DEBUG TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='debug'">
+          <div class="fl-panel-header">
+            <span class="fl-panel-title">Debug &mdash; Raw Packet</span>
+            <div class="fl-panel-actions">
+              <button class="fl-btn" ng-click="copyDebug()">Copy</button>
+            </div>
+          </div>
+          <div class="fl-debug-content">
+            <pre class="fl-debug-pre" id="fl-debug-pre">{{ data | json }}</pre>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>

@@ -2,7 +2,23 @@
 
 local worldToLocal
 
+-- Node-map cache: v.data.nodes/beams are static per vehicle load; no need to rebuild every frame.
+local _nodeMapCache = { vehId = nil, compatMap = nil, cidMap = nil, idxMap = nil, beamCatalog = nil }
+
+local function _nodeMapCacheVehId()
+  return (obj and obj.getId and obj:getId()) or -1
+end
+
 local function buildNodeNameToIdCompat()
+  local vehId = _nodeMapCacheVehId()
+  if _nodeMapCache.vehId ~= vehId then
+    _nodeMapCache.vehId = vehId
+    _nodeMapCache.compatMap = nil
+    _nodeMapCache.cidMap = nil
+    _nodeMapCache.idxMap = nil
+    _nodeMapCache.beamCatalog = nil
+  end
+  if _nodeMapCache.compatMap then return _nodeMapCache.compatMap end
   if not (v and v.data and type(v.data.nodes) == "table") then return nil end
   local out = {}
   for id, n in pairs(v.data.nodes) do
@@ -10,6 +26,7 @@ local function buildNodeNameToIdCompat()
       out[n.name] = id
     end
   end
+  _nodeMapCache.compatMap = out
   return out
 end
 
@@ -77,6 +94,8 @@ end
 local M = {}
 local fourlinkSel = nil
 local tuningSnapshotRuntime = { hash = nil, data = nil }
+
+local IN_TO_M = 1 / 39.37007874015748
 
 local NODE_NAMES = {
   "rx2l", "rx2r", "rx1l", "rx1r",
@@ -303,9 +322,20 @@ local function norm(v)
 end
 
 local function buildNameToCidMap()
+  local vehId = _nodeMapCacheVehId()
+  if _nodeMapCache.vehId ~= vehId then
+    _nodeMapCache.vehId = vehId
+    _nodeMapCache.compatMap = nil
+    _nodeMapCache.cidMap = nil
+    _nodeMapCache.idxMap = nil
+    _nodeMapCache.beamCatalog = nil
+  end
+  if _nodeMapCache.cidMap then return _nodeMapCache.cidMap end
   local map = {}
-  if not (v and v.data and v.data.nodes) then return map end
-
+  if not (v and v.data and v.data.nodes) then
+    _nodeMapCache.cidMap = map
+    return map
+  end
   for cid, n in pairs(v.data.nodes) do
     if n and type(n.name) == "string" and n.name ~= "" then
       local id = (n.cid ~= nil) and n.cid or cid
@@ -316,14 +346,25 @@ local function buildNameToCidMap()
       if map[norm] == nil then map[norm] = id end
     end
   end
+  _nodeMapCache.cidMap = map
   return map
 end
 
--- Beam endpoints are stored as node table indices in many vehicles.
--- Keep a separate map for beam matching to avoid cid/index mismatches.
 local function buildNameToNodeIndexMap()
+  local vehId = _nodeMapCacheVehId()
+  if _nodeMapCache.vehId ~= vehId then
+    _nodeMapCache.vehId = vehId
+    _nodeMapCache.compatMap = nil
+    _nodeMapCache.cidMap = nil
+    _nodeMapCache.idxMap = nil
+    _nodeMapCache.beamCatalog = nil
+  end
+  if _nodeMapCache.idxMap then return _nodeMapCache.idxMap end
   local map = {}
-  if not (v and v.data and v.data.nodes) then return map end
+  if not (v and v.data and v.data.nodes) then
+    _nodeMapCache.idxMap = map
+    return map
+  end
   for idx, n in pairs(v.data.nodes) do
     if n and type(n.name) == "string" and n.name ~= "" then
       map[n.name] = idx
@@ -333,6 +374,7 @@ local function buildNameToNodeIndexMap()
       if map[norm] == nil then map[norm] = idx end
     end
   end
+  _nodeMapCache.idxMap = map
   return map
 end
 
@@ -361,8 +403,20 @@ local function beamLooksShockLike(beam, n1, n2)
 end
 
 local function buildBeamCatalog()
+  local vehId = _nodeMapCacheVehId()
+  if _nodeMapCache.vehId ~= vehId then
+    _nodeMapCache.vehId = vehId
+    _nodeMapCache.compatMap = nil
+    _nodeMapCache.cidMap = nil
+    _nodeMapCache.idxMap = nil
+    _nodeMapCache.beamCatalog = nil
+  end
+  if _nodeMapCache.beamCatalog then return _nodeMapCache.beamCatalog end
   local out = {}
-  if not (v and v.data and type(v.data.beams) == "table") then return out end
+  if not (v and v.data and type(v.data.beams) == "table") then
+    _nodeMapCache.beamCatalog = out
+    return out
+  end
   for _, beam in pairs(v.data.beams) do
     local id1, id2 = beamEnds(beam)
     if id1 ~= nil and id2 ~= nil then
@@ -377,6 +431,7 @@ local function buildBeamCatalog()
       }
     end
   end
+  _nodeMapCache.beamCatalog = out
   return out
 end
 
@@ -1305,56 +1360,78 @@ local function getVehicleSpeedMS()
   return nil
 end
 
+-- Boost key cache: the active electrics key for boost rarely changes during a session.
+local _boostKey = nil   -- the key name that returned a value last time
+local _boostCat = nil   -- "psi" | "bar" | "kpa" | "map"
+local _boostPsiKeys    = { "boost", "turboboost", "turboBoost", "boostPressure", "boostpsi", "boostPsi",
+                           "boost_pressure", "boostpressure", "boostPSI", "boost_psi",
+                           "turbochargerBoost", "wastegateBoost", "intakeBoost" }
+local _boostBarKeys    = { "boostBar", "boost_bar", "boostBAR" }
+local _boostKpaRelKeys = { "boostKpa", "boost_kpa", "boostkpa", "boostkPa" }
+local _boostMapKeys    = { "manifoldAbsolutePressure", "intakeAirPressure",
+                           "intakeManifoldAbsolutePressure", "intakeManifoldPressure",
+                           "intakeAirPressureAbsolute", "map", "MAP",
+                           "manifoldpressure", "manifoldPressure" }
+
 local function getBoostKPa()
   if not (electrics and electrics.values) then return nil, nil end
   local e = electrics.values
 
-  local function paToKpa(v)
-    if type(v) ~= "number" then return nil end
-    return v / 1000.0
-  end
-  local function psiToKpa(v)
-    if type(v) ~= "number" then return nil end
-    return v * 6.89475729
-  end
-  local function barToKpa(v)
-    if type(v) ~= "number" then return nil end
-    return v * 100.0
-  end
-
-  local psiKeys = {
-    "boost", "turboboost", "turboBoost", "boostPressure", "boostpsi", "boostPsi",
-    "boost_pressure", "boostpressure", "boostPSI", "boost_psi",
-    "turbochargerBoost", "wastegateBoost", "intakeBoost"
-  }
-  for _, k in ipairs(psiKeys) do
-    local kpa = psiToKpa(e[k])
-    if kpa then return kpa, k end
+  -- Fast path: try the key that worked last time before doing a full scan.
+  if _boostKey then
+    local cv = e[_boostKey]
+    if type(cv) == "number" then
+      local cat = _boostCat
+      if cat == "psi" then
+        return cv * 6.89475729, _boostKey
+      elseif cat == "bar" then
+        return cv * 100.0, _boostKey
+      elseif cat == "kpa" then
+        return cv, _boostKey
+      elseif cat == "map" then
+        local baro = e.barometricPressure or e.barometer or e.ambientPressure or 101325
+        local relPa = cv - (type(baro) == "number" and baro or 101325)
+        return relPa / 1000.0, "MAP-baro"
+      end
+    end
+    _boostKey = nil
+    _boostCat = nil
   end
 
-  local barKeys = { "boostBar", "boost_bar", "boostBAR" }
-  for _, k in ipairs(barKeys) do
-    local kpa = barToKpa(e[k])
-    if kpa then return kpa, k end
-  end
-
-  local kpaRelKeys = { "boostKpa", "boost_kpa", "boostkpa", "boostkPa" }
-  for _, k in ipairs(kpaRelKeys) do
-    local v = e[k]
-    if type(v) == "number" then
-      return v, k
+  -- Full scan (runs once per session until a key is found).
+  for _, k in ipairs(_boostPsiKeys) do
+    local cv = e[k]
+    if type(cv) == "number" then
+      _boostKey, _boostCat = k, "psi"
+      return cv * 6.89475729, k
     end
   end
 
-  -- Absolute MAP minus baro
-  local map = e.manifoldAbsolutePressure or e.intakeAirPressure or e.intakeManifoldAbsolutePressure
-    or e.intakeManifoldPressure or e.intakeAirPressureAbsolute or e.map or e.MAP
-    or e.manifoldpressure or e.manifoldPressure
-  local baro = e.barometricPressure or e.barometer or e.ambientPressure or 101325
-  if type(map) == "number" then
-    local relPa = map - (type(baro) == "number" and baro or 101325)
-    local kpa = paToKpa(relPa)
-    if kpa then return kpa, "MAP-baro" end
+  for _, k in ipairs(_boostBarKeys) do
+    local cv = e[k]
+    if type(cv) == "number" then
+      _boostKey, _boostCat = k, "bar"
+      return cv * 100.0, k
+    end
+  end
+
+  for _, k in ipairs(_boostKpaRelKeys) do
+    local cv = e[k]
+    if type(cv) == "number" then
+      _boostKey, _boostCat = k, "kpa"
+      return cv, k
+    end
+  end
+
+  -- Absolute MAP minus baro (last resort).
+  for _, mk in ipairs(_boostMapKeys) do
+    local mapV = e[mk]
+    if type(mapV) == "number" then
+      local baro = e.barometricPressure or e.barometer or e.ambientPressure or 101325
+      local relPa = mapV - (type(baro) == "number" and baro or 101325)
+      _boostKey, _boostCat = mk, "map"
+      return relPa / 1000.0, "MAP-baro"
+    end
   end
 
   return nil, nil
@@ -1419,6 +1496,37 @@ local function getBrakeValue()
     if type(b) == "number" then return b end
   end
   return nil
+end
+
+local function getThrottleValue()
+  local function normalize(v)
+    if type(v) == "boolean" then return v and 1 or 0 end
+    if type(v) ~= "number" or v ~= v then return nil end
+    if v > 1.001 and v <= 100 then v = v / 100 end
+    if v < 0 then v = 0 end
+    if v > 1 then v = 1 end
+    return v
+  end
+
+  local keys = { "throttle", "throttleInput", "accelerator", "acceleratorInput", "accel", "accelInput" }
+
+  if electrics and electrics.values then
+    for i = 1, #keys do
+      local k = keys[i]
+      local v = normalize(electrics.values[k])
+      if v ~= nil then return v, "electrics.values." .. k end
+    end
+  end
+
+  if input and input.state then
+    for i = 1, #keys do
+      local k = keys[i]
+      local v = normalize(input.state[k])
+      if v ~= nil then return v, "input.state." .. k end
+    end
+  end
+
+  return nil, nil
 end
 
 local function getEngineRpm()
@@ -2170,6 +2278,7 @@ function M.tryCollectNow(reason)
       local converterSlipPct = getConverterSlipPct()
       local gLong = getGForces()
       local brakeInput = getBrakeValue()
+      local throttleInput, throttleSource = getThrottleValue()
       local rideHeightFrontM, rideHeightRearM, rideHeightFrontNode, rideHeightRearNode = getWheelArchHeightFrontRearM(
         basis, origin, nodesWorld, (fourlinkSel and fourlinkSel.side) or "L"
       )
@@ -2218,6 +2327,8 @@ function M.tryCollectNow(reason)
         converterSlipPct = converterSlipPct,
         gLong = gLong,
         brakeInput = brakeInput,
+        throttleInput = throttleInput,
+        throttleSource = throttleSource,
         rideHeightFrontM = rideHeightFrontM,
         rideHeightRearM = rideHeightRearM,
         rideHeightFrontNode = rideHeightFrontNode,

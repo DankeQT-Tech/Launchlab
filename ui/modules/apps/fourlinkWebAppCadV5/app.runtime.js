@@ -87,7 +87,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
 
       $scope.plotChannels = [
         { key: 'antiSquat', label: 'Anti-Squat', color: 'rgba(245,247,250,0.92)', enabled: true },
-        { key: 'icLen',     label: 'IC Length',  color: '#5ED4C8',                 enabled: true },
+        { key: 'icLen',     label: 'IC Length',  color: '#ffd6a7',                 enabled: true },
         { key: 'pinion',    label: 'Pinion °',   color: 'rgba(245,224,132,0.80)',  enabled: false },
         { key: 'pitch',     label: 'Pitch °',    color: 'rgba(192,198,208,0.68)',  enabled: false },
       ];
@@ -241,24 +241,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       $scope.lastLogRow = function() {
         var rows = _asArray($scope.logState.rows);
         return rows.length ? rows[rows.length - 1] : null;
-      };
-      $scope.fmtLogSignalValue = function(sig, value) {
-        if (!sig || value === null || value === undefined || value === '') return '—';
-        if (sig.fmt !== 'gear' && isNaN(value)) return '—';
-        switch (sig.fmt) {
-          case 'lenM':  return $scope.fmtRideHeight(value);
-          case 'pct':   return parseFloat(value).toFixed(1) + '%';
-          case 'deg':   return $scope.fmtDeg(value);
-          case 'speed': return $scope.fmtSpeed(value);
-          case 'rpm':   return parseFloat(value).toFixed(0) + ' rpm';
-          case 'gear':  return String(value);
-          default:      return parseFloat(value).toFixed(3);
-        }
-      };
-      $scope.logSignalReadout = function(sig) {
-        var row = $scope.lastLogRow();
-        if (!row || !sig) return '—';
-        return $scope.fmtLogSignalValue(sig, row[sig.key]);
       };
 
       $scope.fmtLogSignalValue = function(sig, value) {
@@ -536,18 +518,207 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         var rows = _asArray($scope.logState.rows);
         var cols = _asArray($scope.logState.cols);
         if (!rows.length || !cols.length) return;
-        var header = ['t'].concat(cols).join(',');
-        var lines  = rows.map(function(r) {
-          return [r.t].concat(cols.map(function(c) {
-            return r[c] !== undefined ? r[c] : '';
-          })).join(',');
+
+        var M_TO_IN    = 39.37007874;
+        var MPS_TO_MPH = 2.23693629;
+        var KPA_TO_PSI = 0.14503774;
+        var M_TO_FT    = 3.28084;
+        var KG_TO_LB   = 2.20462262;
+
+        // Map raw key → { label, convert, decimals }
+        var colDefs = {
+          t:                    { label: 'Time (s)',               mult: 1,          dec: 3 },
+          distance_m:           { label: 'Distance (ft)',          mult: M_TO_FT,    dec: 2 },
+          shockFL_m:            { label: 'Shock FL (in)',          mult: M_TO_IN,    dec: 3 },
+          shockFR_m:            { label: 'Shock FR (in)',          mult: M_TO_IN,    dec: 3 },
+          shockRL_m:            { label: 'Shock RL (in)',          mult: M_TO_IN,    dec: 3 },
+          shockRR_m:            { label: 'Shock RR (in)',          mult: M_TO_IN,    dec: 3 },
+          frontTravel_m:        { label: 'Front Travel (in)',      mult: M_TO_IN,    dec: 3 },
+          rearTravel_m:         { label: 'Rear Travel (in)',       mult: M_TO_IN,    dec: 3 },
+          frontShockVel_mps:    { label: 'Front Shock Vel (in/s)', mult: M_TO_IN,    dec: 3 },
+          rearShockVel_mps:     { label: 'Rear Shock Vel (in/s)',  mult: M_TO_IN,    dec: 3 },
+          rideFront_m:          { label: 'Ride Height F (in)',     mult: M_TO_IN,    dec: 3 },
+          rideRear_m:           { label: 'Ride Height R (in)',     mult: M_TO_IN,    dec: 3 },
+          antiSquat_pct:        { label: 'Anti-Squat (%)',         mult: 1,          dec: 1 },
+          icHeight_in:          { label: 'IC Height (in)',         mult: 1,          dec: 2 },
+          upper_deg:            { label: 'Upper Link (deg)',       mult: 1,          dec: 2 },
+          lower_deg:            { label: 'Lower Link (deg)',       mult: 1,          dec: 2 },
+          axleSteer_deg:        { label: 'Axle Steer (deg)',       mult: 1,          dec: 3 },
+          pinion_deg:           { label: 'Pinion (deg)',           mult: 1,          dec: 2 },
+          pitch_deg:            { label: 'Pitch (deg)',            mult: 1,          dec: 2 },
+          speed_mps:            { label: 'Speed (mph)',            mult: MPS_TO_MPH, dec: 2 },
+          frontWheelSpeed_mps:  { label: 'Front Wheel Speed (mph)',mult: MPS_TO_MPH, dec: 2 },
+          rearWheelSpeed_mps:   { label: 'Rear Wheel Speed (mph)', mult: MPS_TO_MPH, dec: 2 },
+          driveshaft_rpm:       { label: 'Driveshaft (rpm)',       mult: 1,          dec: 0 },
+          throttle_pct:         { label: 'Throttle (%)',           mult: 1,          dec: 1 },
+          boost_kpa:            { label: 'Boost (psi)',            mult: KPA_TO_PSI, dec: 2 },
+          engineRpm:            { label: 'Engine (rpm)',           mult: 1,          dec: 0 },
+          gear:                 { label: 'Gear',                   mult: null,       dec: 0 },
+          converterSlip_pct:    { label: 'Conv. Slip (%)',         mult: 1,          dec: 1 },
+          gLong:                { label: 'G-Long',                 mult: 1,          dec: 3 },
+          brakeInput:           { label: 'Brake (%)',              mult: 1,          dec: 2 }
+        };
+
+        function fmtVal(v, mult, dec) {
+          if (v === undefined || v === null || v === '') return '';
+          var n = parseFloat(v);
+          if (isNaN(n)) return v;
+          if (mult !== null && mult !== 1) n = n * mult;
+          return dec === 0 ? Math.round(n) : n.toFixed(dec);
+        }
+
+        function fmtNum(v, dec) { return fmtVal(v, 1, dec); }
+
+        // ── Static geometry metadata block ───────────────────────────────
+        var d   = $scope.data       || {};
+        var r0  = rows[0]           || {};   // first log row — matches what was on screen at log start
+        var M_TO_IN_META = 39.37007874;
+        var KG_TO_LB     = 2.20462262;
+        var M_TO_FT_META = 3.28084;
+        var meta = [];
+
+        meta.push('# 4-LINK ANALYZER DATA LOG — ' + new Date().toLocaleString());
+        meta.push('#');
+
+        // ── Suspension geometry ───────────────────────────────────────────
+        meta.push('# ── SUSPENSION GEOMETRY ─────────────────────────────────');
+        if (d.wheelbaseIn   != null) meta.push('# Wheelbase,' + fmtNum(d.wheelbaseIn, 2) + ',in');
+        if (d.upperLenIn    != null) meta.push('# Upper Link Length,' + fmtNum(d.upperLenIn, 3) + ',in');
+        if (d.lowerLenIn    != null) meta.push('# Lower Link Length,' + fmtNum(d.lowerLenIn, 3) + ',in');
+        if (d.separationIn  != null) meta.push('# Link Separation (vertical),' + fmtNum(d.separationIn, 3) + ',in');
+        if (d.rearRadiusIn  != null) meta.push('# Rear Tire Diameter,' + fmtNum(d.rearRadiusIn * 2, 3) + ',in');
+        if (d.frontRadiusIn != null) meta.push('# Front Tire Diameter,' + fmtNum(d.frontRadiusIn * 2, 3) + ',in');
+        // Use first log row values so these match what was on screen during the run
+        var r0AS = r0.antiSquat_pct; if (r0AS != null && r0AS !== '') meta.push('# Anti-Squat (at start),' + fmtNum(r0AS, 1) + ',%');
+        var r0IC = r0.icHeight_in;   if (r0IC != null && r0IC !== '') meta.push('# IC Height (at start),' + fmtNum(r0IC, 2) + ',in');
+        var r0PN = r0.pinion_deg;    if (r0PN != null && r0PN !== '') meta.push('# Pinion Angle (at start),' + fmtNum(r0PN, 2) + ',deg');
+        var r0UL = r0.upper_deg;     if (r0UL != null && r0UL !== '') meta.push('# Upper Link Angle (at start),' + fmtNum(r0UL, 2) + ',deg');
+        var r0LL = r0.lower_deg;     if (r0LL != null && r0LL !== '') meta.push('# Lower Link Angle (at start),' + fmtNum(r0LL, 2) + ',deg');
+        meta.push('#');
+
+        // ── Weight & balance ──────────────────────────────────────────────
+        meta.push('# ── WEIGHT & BALANCE ────────────────────────────────────');
+        if (d.massKg   != null) meta.push('# Vehicle Weight,' + fmtNum(d.massKg * KG_TO_LB, 0) + ',lb');
+        if (d.massKg   != null) meta.push('# Vehicle Weight,' + fmtNum(d.massKg, 0) + ',kg');
+        if (d.frontPct != null) meta.push('# Weight Front,' + fmtNum(d.frontPct, 1) + ',%');
+        if (d.rearPct  != null) meta.push('# Weight Rear,' + fmtNum(d.rearPct, 1) + ',%');
+        if (d.cg0 && d.cg0.z != null) meta.push('# CG Height,' + fmtNum(d.cg0.z, 2) + ',in');
+        if (d.cg0 && d.cg0.y != null) meta.push('# CG Distance from Rear Axle,' + fmtNum(d.cg0.y, 2) + ',in');
+        meta.push('#');
+
+        // ── Tuning variables grouped by category ─────────────────────────
+        var tvars = d.tuningVars;
+        if (tvars && tvars.length) {
+          // Detect front/rear from raw variable name (_F… vs _R/_RL/_RR…)
+          var _getFR = function(name) {
+            var n = (name || '').toUpperCase();
+            if (/_F([_0-9]|$)/.test(n)) return 'front';
+            if (/_R([LR_0-9]|$)/.test(n)) return 'rear';
+            return null;
+          };
+
+          // Render one header + rows block; skips silently when vars is empty
+          var _renderSection = function(heading, sVars) {
+            if (!sVars || !sVars.length) return;
+            meta.push('# ── ' + heading + ' ─────────────────────────────────────────────');
+            meta.push('# Name,Current,Min,Max,Unit');
+            for (var vi = 0; vi < sVars.length; vi++) {
+              var tv    = sVars[vi];
+              var label = (tv.title && tv.title !== '') ? tv.title : tv.name;
+              if (label.charAt(0) === '$') label = label.slice(1);
+              meta.push('# ' + label + ',' + fmtNum(tv.val, 3) + ',' + fmtNum(tv.min, 3) + ',' + fmtNum(tv.max, 3) + ',' + (tv.unit || ''));
+            }
+            meta.push('#');
+          };
+
+          // Group by BeamNG category, preserving insertion order
+          var catOrder = [];
+          var catMap   = {};
+          for (var ti = 0; ti < tvars.length; ti++) {
+            var tv  = tvars[ti];
+            var cat = (tv.category && tv.category !== '') ? tv.category : 'Other';
+            cat = cat.charAt(0).toUpperCase() + cat.slice(1);
+            if (!catMap[cat]) { catMap[cat] = []; catOrder.push(cat); }
+            catMap[cat].push(tv);
+          }
+
+          for (var ci = 0; ci < catOrder.length; ci++) {
+            var cat     = catOrder[ci];
+            var catVars = catMap[cat];
+            var catU    = cat.toUpperCase();
+
+            if (catU === 'SUSPENSION') {
+              var sF = [], sR = [], sO = [];
+              for (var vi = 0; vi < catVars.length; vi++) {
+                var fr = _getFR(catVars[vi].name);
+                if (fr === 'front') sF.push(catVars[vi]);
+                else if (fr === 'rear') sR.push(catVars[vi]);
+                else sO.push(catVars[vi]);
+              }
+              _renderSection('SUSPENSION — FRONT', sF);
+              _renderSection('SUSPENSION — REAR',  sR);
+              _renderSection('SUSPENSION — OTHER', sO);
+
+            } else if (catU === 'WHEELS') {
+              var wF = [], wR = [], wO = [];
+              for (var vi = 0; vi < catVars.length; vi++) {
+                var fr = _getFR(catVars[vi].name);
+                if (fr === 'front') wF.push(catVars[vi]);
+                else if (fr === 'rear') wR.push(catVars[vi]);
+                else wO.push(catVars[vi]);
+              }
+              _renderSection('WHEELS — FRONT', wF);
+              _renderSection('WHEELS — REAR',  wR);
+              _renderSection('WHEELS — OTHER', wO);
+
+            } else if (catU === 'ENGINE') {
+              var eMPH = [], ePSI = [], eOther = [];
+              for (var vi = 0; vi < catVars.length; vi++) {
+                var u = (catVars[vi].unit || '').toUpperCase();
+                if (u === 'MPH') eMPH.push(catVars[vi]);
+                else if (u === 'PSI') ePSI.push(catVars[vi]);
+                else eOther.push(catVars[vi]);
+              }
+              // Sort speed/boost targets by their numeric index (Speed 0, 1, 2…)
+              var _numSort = function(a, b) {
+                var na = parseInt((a.title || a.name).replace(/\D/g,''), 10) || 0;
+                var nb = parseInt((b.title || b.name).replace(/\D/g,''), 10) || 0;
+                return na - nb;
+              };
+              eMPH.sort(_numSort);
+              ePSI.sort(_numSort);
+              _renderSection('ENGINE — SPEED TARGETS (MPH)',  eMPH);
+              _renderSection('ENGINE — BOOST TARGETS (PSI)',  ePSI);
+              _renderSection('ENGINE — OTHER',                eOther);
+
+            } else {
+              _renderSection(catU, catVars);
+            }
+          }
+        }
+
+        // ── Time-series data ──────────────────────────────────────────────
+        var allKeys = ['t'].concat(cols);
+        var headers = allKeys.map(function(k) {
+          return colDefs[k] ? colDefs[k].label : k;
         });
-        var csv  = header + '\n' + lines.join('\n');
+
+        var lines = rows.map(function(r) {
+          return allKeys.map(function(k) {
+            var def = colDefs[k];
+            var raw = k === 't' ? r.t : r[k];
+            if (!def) return (raw !== undefined ? raw : '');
+            return fmtVal(raw, def.mult, def.dec);
+          }).join(',');
+        });
+
+        var csv  = meta.join('\n') + '\n' + headers.join(',') + '\n' + lines.join('\n');
         var blob = new Blob([csv], { type: 'text/csv' });
         var a    = document.createElement('a');
         a.href   = URL.createObjectURL(blob);
         a.download = '4link_data_log_' + Date.now() + '.csv';
         a.click();
+        URL.revokeObjectURL(a.href);
       };
 
       $scope.copyDebug = function() {
@@ -989,7 +1160,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       //
       //    Uc ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━● Ua   (upper bar, white)
       //                                           |   axle housing
-      //    Lc ■━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━■ La   (lower bar, lime)
+      //    Lc ■━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━■ La   (lower bar)
       //
       //  Lines through the bars intersect at the Instant Center (IC).
       //  The anti-squat % = height of AS-line at CoG X / CoG height * 100.
@@ -1126,8 +1297,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         svg.appendChild(scene.defs);
         scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-link-shadow', 3, '#000000', 0.34, '-25%', '-25%', '150%', '150%'));
         scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-wheel-glow', 7, '#E1E7F0', 0.10, '-160%', '-160%', '320%', '320%'));
-        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-ic-glow', 6, '#5ED4C8', 0.30, '-200%', '-200%', '400%', '400%'));
-        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-hud-glow', 4, '#A3FF4C', 0.28, '-120%', '-120%', '240%', '240%'));
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-ic-glow', 6, '#FF9843', 0.30, '-200%', '-200%', '400%', '400%'));
+        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-hud-glow', 4, '#FF9843', 0.28, '-120%', '-120%', '240%', '240%'));
         scene.staticDefCount = scene.defs.children.length;
 
         scene.layerNames.forEach(function(layerName) {
@@ -2031,8 +2202,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           drawPlateHoleColumn(px(outerOffset - 5), pinion.y - holeR * 0.45, pinion.y + holeR * 0.70, 4, 1.8);
           return { top: top, bottom: bottom, outerDir: outerDir, hole: pinion, holeR: holeR };
         }
-        setLayer('bg', 'base');
-        rectPx(0, 0, W, H, 0, _cssVar('--canvas-bg', '#2A2A2A'));
         setLayer('grid', 'major');
         var gridCol = _cssVar('--canvas-grid', 'rgba(255,255,255,0.04)');
         for (var gx = 0; gx < W; gx += 32) linePx({ x: gx, y: 0 }, { x: gx, y: H }, gridCol, 0.5);
@@ -2161,7 +2330,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var opacity = opts.opacity == null ? 1 : Math.max(0, Math.min(1, opts.opacity));
           var slotCount = opts.slotCount || 5;
           var boltCount = opts.boltCount || 12;
-          var canvasBg = _cssVar('--canvas-bg', '#2A2A2A');
+
 
           function a(value) {
             return Math.max(0, Math.min(1, value * opacity));
@@ -2275,7 +2444,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           circlePx(center, outerR + 2.2, 'rgba(244,248,252,' + a(0.008) + ')', null, null, 'filter="url(#' + uid + '-wheel-glow)"');
           circlePx(center, outerR, 'url(#' + tireGradId + ')', 'rgba(226,232,240,' + a(0.080) + ')', 0.7);
           circlePx(center, shoulderR, 'url(#' + sidewallGradId + ')', null);
-          circlePx(center, sidewallR, canvasBg, 'rgba(190,198,210,' + a(0.028) + ')', 0.6);
+          circlePx(center, sidewallR, 'transparent', 'rgba(190,198,210,' + a(0.028) + ')', 0.6);
           circlePx(center, cavityR, 'url(#' + cavityGradId + ')', 'rgba(230,236,244,' + a(0.024) + ')', 0.6);
 
           circlePx(center, rimR + 1.6, 'url(#' + lipGradId + ')', 'rgba(236,240,246,' + a(0.12) + ')', 0.8);
@@ -2354,14 +2523,14 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (d.cg0 && d.cg0.y && Math.abs(d.cg0.y) > 1e-6) {
           var neutralSlope = d.cg0.z / d.cg0.y;
           var neutralEndY = Math.max(maxY, d.cg0.y);
-          line(0, 0, neutralEndY, neutralSlope * neutralEndY, 'rgba(94,212,200,0.10)', 1, [6, 8]);
+          line(0, 0, neutralEndY, neutralSlope * neutralEndY, 'rgba(255,214,167,0.10)', 1, [6, 8]);
           setLayer('labels', 'guides');
-          lbl(d.cg0.y * 0.72, d.cg0.z * 0.72, '100%', 'rgba(94,212,200,0.35)', 3, -8);
+          lbl(d.cg0.y * 0.72, d.cg0.z * 0.72, '100%', 'rgba(255,214,167,0.35)', 3, -8);
           setLayer('construction', 'guides');
         }
         if (d.ic && Math.abs(d.ic.y) > 0.5) {
           var asSlope = d.ic.z / d.ic.y;
-          line(0, 0, maxY, asSlope * maxY, 'rgba(163,255,76,0.18)', 1.2, [9, 7]);
+          line(0, 0, maxY, asSlope * maxY, 'rgba(255,152,67,0.18)', 1.2, [9, 7]);
         }
 
         setLayer('ground', 'wheels');
@@ -2441,10 +2610,10 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var icVis = (d.ic.y >= minY && d.ic.y <= maxY && d.ic.z >= minZ && d.ic.z <= maxZ);
           if (icVis) {
             var icP = sc(d.ic.y, d.ic.z);
-            circlePx(icP, 6, null, 'rgba(94,212,200,0.55)', 1.2, 'filter="url(#' + uid + '-ic-glow)"');
-            circlePx(icP, 2.5, '#5ED4C8');
+            circlePx(icP, 6, null, 'rgba(255,152,67,0.55)', 1.2, 'filter="url(#' + uid + '-ic-glow)"');
+            circlePx(icP, 2.5, '#FF9843');
             setLayer('labels', 'markers');
-            textPx(icP.x + 8, icP.y - 12, 'IC', 'rgba(94,212,200,0.65)', 8.5, 400, 'start');
+            textPx(icP.x + 8, icP.y - 12, 'IC', 'rgba(255,152,67,0.65)', 8.5, 400, 'start');
             setLayer('overlay', 'markers');
           }
         }
@@ -2468,9 +2637,9 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         var hudW = 148, hudH = 56;
         var hudX = W - hudW - 12, hudY = H - hudH - 12;
         rectPx(hudX, hudY, hudW, hudH, 6, _cssVar('--canvas-hud', 'rgba(30,30,30,0.90)'), 'rgba(255,255,255,0.06)', 1);
-        linePx({ x: hudX + 12, y: hudY }, { x: hudX + hudW - 12, y: hudY }, 'rgba(163,255,76,0.12)', 1);
+        linePx({ x: hudX + 12, y: hudY }, { x: hudX + hudW - 12, y: hudY }, 'rgba(255,152,67,0.12)', 1);
         if ($scope.hasNum(d.antiSquatPct)) {
-          textPx(hudX + hudW - 10, hudY + 28, $scope.fmt0(d.antiSquatPct) + '%', '#A3FF4C', 22, 700, 'end', 'filter="url(#' + uid + '-hud-glow)"');
+          textPx(hudX + hudW - 10, hudY + 28, $scope.fmt0(d.antiSquatPct) + '%', '#FF9843', 22, 700, 'end', 'filter="url(#' + uid + '-hud-glow)"');
         } else {
           textPx(hudX + hudW - 10, hudY + 28, '\u2014', 'rgba(180,186,200,0.20)', 22, 700, 'end');
         }
