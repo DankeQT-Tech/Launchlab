@@ -165,13 +165,14 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       // TUNING TAB
       // ─────────────────────────────────────────────
       $scope.tuneGroups = [];
-      var _tuneOriginals  = {};   // name → original value for reset
+      var _tuneOriginals  = {};   // name → vehicle-default value (first load)
+      var _presetOriginals = null;  // name → value from last loaded preset (reset target)
       var _tunePending    = {};   // name → true if slider moved but not yet applied
 
       // Detect front / rear from variable name
       var _tuneFR = function(name) {
         var n = (name || '').toUpperCase();
-        if (/_F([_0-9]|$)/.test(n)) return 'FRONT';
+        if (/_F([_R0-9]|$)/.test(n)) return 'FRONT';  // _F_, _FR_, _F0-9, _F$
         if (/_R([LR_0-9]|$)/.test(n)) return 'REAR';
         return null;
       };
@@ -179,11 +180,13 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       // Decide decimal places from range span
       var _tuneDec = function(tv) {
         var span = Math.abs((tv.max || 0) - (tv.min || 0));
-        if (span === 0) return 2;
-        if (span <= 1) return 3;
-        if (span <= 10) return 2;
-        if (span <= 100) return 1;
-        return 0;
+        var mag  = Math.max(Math.abs(tv.max || 0), Math.abs(tv.min || 0));
+        if (span === 0)    return 2;
+        if (span >= 100)   return 0;
+        if (span >= 10)    return 1;
+        if (span >= 2)     return mag >= 2 ? 1 : 2;  // e.g. multiplier 0–5 → 1 dec; tiny 0–2 range → 2 dec
+        if (span >= 0.5)   return 2;
+        return 3;
       };
 
       // Step size from decimals
@@ -202,6 +205,14 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       // Build grouped structure from raw tuningVars array
       var _buildTuneGroups = function(tvars) {
         if (!tvars || !tvars.length) { $scope.tuneGroups = []; return; }
+
+        // Explicit category order — categories not listed here get appended alphabetically after
+        var _catPriority = ['Suspension', 'Engine', 'Timing', 'Drivetrain', 'Slipper Clutch', 'Other', 'Wheels'];
+        var _catPri = function(cat) {
+          var idx = _catPriority.indexOf(cat);
+          return idx === -1 ? _catPriority.length : idx;
+        };
+
         var catOrder = [], catMap = {};
         for (var i = 0; i < tvars.length; i++) {
           var tv = tvars[i];
@@ -209,6 +220,29 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           cat = cat.charAt(0).toUpperCase() + cat.slice(1);
           // Name-based overrides: force certain vars into a specific category
           if (/scramble/i.test(tv.name)) { cat = 'Engine'; tv = Object.assign({}, tv, { unit: '' }); }
+          // Force ballast, fuel and force-feedback vars into Other (→ General) — check name AND title
+          var _ffText = (tv.name || '') + '|' + (tv.title || '');
+          if (/ballast|fuel|forcefeedback|force.feedback/i.test(_ffText)) { cat = 'Other'; }
+          // Merge "Wheel Alignment" into "Wheels" so they appear as one group at the bottom
+          if (cat === 'Wheel Alignment') { cat = 'Wheels'; }
+          // Re-apply Other override AFTER Wheel Alignment merge
+          if (/ballast|fuel|forcefeedback|force.feedback/i.test(_ffText)) { cat = 'Other'; }
+
+          // 4-link axle mount variables (contain "LK_" e.g. $1UpperLK_Height, $5BLLowerLK_Height):
+          // Force all into Suspension so they merge into the single "Chassis" subgroup,
+          // and generate a readable display name from the raw jbeam variable name.
+          if (/LK_/i.test(tv.name)) {
+            cat = 'Suspension';
+            var lkRaw = tv.name.replace(/^\$\d*/, '').replace(/^\d+/, '');
+            lkRaw = lkRaw.replace(/^(TL|TR|BL|BR)/, '$1 ');       // e.g. TLUpperLK → "TL UpperLK"
+            lkRaw = lkRaw.replace(/^Sus([A-Z])/, 'Axle $1');        // e.g. SusUpperLK → "Axle UpperLK"
+            // No prefix + Height = chassis mount point: prepend "Chassi"
+            if (/^(Upper|Lower)LK_Height/i.test(lkRaw)) lkRaw = 'Chassi ' + lkRaw;
+            lkRaw = lkRaw.replace('UpperLK', 'Upper Link').replace('LowerLK', 'Lower Link');
+            lkRaw = lkRaw.replace('_Height', ' Height').replace('_Length', ' Length');
+            tv = Object.assign({}, tv, { title: lkRaw.trim() });
+          }
+
           if (!catMap[cat]) { catMap[cat] = []; catOrder.push(cat); }
 
           var label = (tv.title && tv.title !== '') ? tv.title : tv.name;
@@ -226,11 +260,18 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           };
           catMap[cat].push(item);
 
-          // Store original for reset (only first time)
+          // Store original for reset (only first time) — use same rounding as item.val
           if (_tuneOriginals[tv.name] === undefined) {
-            _tuneOriginals[tv.name] = tv.val;
+            _tuneOriginals[tv.name] = parseFloat(tv.val.toFixed(dec + 1));
           }
         }
+
+        // Sort categories in the defined priority order; unknowns go alphabetically at the end
+        catOrder.sort(function(a, b) {
+          var pa = _catPri(a), pb = _catPri(b);
+          if (pa !== pb) return pa - pb;
+          return a < b ? -1 : a > b ? 1 : 0;
+        });
 
         var groups = [];
         for (var ci = 0; ci < catOrder.length; ci++) {
@@ -239,22 +280,73 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var catU    = cat.toUpperCase();
 
           if (catU === 'SUSPENSION' || catU === 'WHEELS') {
+            // Sort suspension vars in logical damping order so Front/Rear columns align row-by-row.
+            // Order: Spring Height → Spring Rate → Bump → Fast Bump → Rebound → Fast Rebound → Anti-Roll → other
+            var _suspPri = function(dn) {
+              var d = (dn || '').toLowerCase();
+              if (/anti.?roll/.test(d))      return 6;
+              if (/fast bump/.test(d))       return 1;
+              if (/\bbump/.test(d))          return 0;
+              if (/fast rebound/.test(d))    return 3;
+              if (/rebound/.test(d))         return 2;
+              if (/spring rate/.test(d))     return 4;
+              if (/spring height/.test(d))   return 5;
+              return 99;
+            };
+            var _suspSort = function(a, b) {
+              var pa = _suspPri(a.displayName), pb = _suspPri(b.displayName);
+              return pa !== pb ? pa - pb : (a.displayName < b.displayName ? -1 : 1);
+            };
             var front = [], rear = [], other = [];
             for (var vi = 0; vi < catVars.length; vi++) {
               var fr = _tuneFR(catVars[vi].name);
+              // Steering vars without explicit _F/_R suffix → treat as Front (e.g. $steer_angle)
+              if (!fr && catU === 'WHEELS' && /steer/i.test(catVars[vi].name)) fr = 'FRONT';
               if (fr === 'FRONT') front.push(catVars[vi]);
               else if (fr === 'REAR') rear.push(catVars[vi]);
               else other.push(catVars[vi]);
             }
+            front.sort(_suspSort);
+            rear.sort(_suspSort);
             if (front.length && rear.length) {
-              groups.push({ paired: true,
+              groups.push({ paired: true, _skipAlpha: true,
                 left:  { heading: cat + ' \u2014 Front', vars: front },
                 right: { heading: cat + ' \u2014 Rear',  vars: rear } });
             } else {
-              if (front.length) groups.push({ heading: cat + ' \u2014 Front', vars: front });
-              if (rear.length)  groups.push({ heading: cat + ' \u2014 Rear',  vars: rear });
+              if (front.length) groups.push({ heading: cat + ' \u2014 Front', vars: front, _skipAlpha: true });
+              if (rear.length)  groups.push({ heading: cat + ' \u2014 Rear',  vars: rear,  _skipAlpha: true });
             }
-            if (other.length) groups.push({ heading: catU === 'SUSPENSION' ? 'Chassis' : cat + ' \u2014 Other', vars: other });
+            if (other.length) {
+              // Split 4-link mount vars into Axle (left) and Chassi (right) columns.
+              // Length vars (no Axle/Chassi prefix) belong to the chassi side — merged into right column.
+              // Upper vars sort before Lower within each column.
+              var lkAxle = [], lkChassi = [], lkOther = [];
+              var _lkUpperLower = function(a, b) {
+                var au = /upper/i.test(a.displayName), bu = /upper/i.test(b.displayName);
+                return au === bu ? 0 : au ? -1 : 1;
+              };
+              var lkLength = [];
+              for (var oi = 0; oi < other.length; oi++) {
+                var dn = other[oi].displayName || '';
+                if (/^Axle /i.test(dn))        lkAxle.push(other[oi]);
+                else if (/^Chassi /i.test(dn)) lkChassi.push(other[oi]);
+                else if (/ Length$/i.test(dn)) lkLength.push(other[oi]);
+                else lkOther.push(other[oi]);
+              }
+              lkAxle.sort(_lkUpperLower);
+              lkChassi.sort(_lkUpperLower);
+              lkLength.sort(_lkUpperLower);
+              var hasLkPair = lkAxle.length || lkChassi.length;
+              if (hasLkPair) {
+                groups.push({ paired: true, _skipAlpha: true,
+                  left:  { heading: 'Chassi \u2014 Axle Mounts',  vars: lkAxle },
+                  right: { heading: 'Chassi \u2014 Chassi Mounts', vars: lkChassi } });
+                if (lkLength.length) groups.push({ heading: 'Chassi \u2014 Link Length', vars: lkLength, _skipAlpha: true });
+                if (lkOther.length)  groups.push({ heading: 'Chassis', vars: lkOther });
+              } else {
+                groups.push({ heading: catU === 'SUSPENSION' ? 'Chassis' : cat + ' \u2014 Other', vars: other });
+              }
+            }
           } else if (catU === 'ENGINE') {
             var eMPH = [], ePSI = [], eOther = [];
             for (var vi = 0; vi < catVars.length; vi++) {
@@ -279,6 +371,75 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               if (ePSI.length) groups.push({ heading: 'Engine \u2014 Boost Targets', vars: ePSI });
             }
             if (eOther.length) groups.push({ heading: 'Engine \u2014 Other', vars: eOther });
+          } else if (catU === 'SLIPPER CLUTCH') {
+            var scPct = [], scRpm = [], scOther = [];
+            for (var vi = 0; vi < catVars.length; vi++) {
+              var u = (catVars[vi].unit || '').toLowerCase();
+              if (u === '%') scPct.push(catVars[vi]);
+              else if (u === 'rpm') scRpm.push(catVars[vi]);
+              else scOther.push(catVars[vi]);
+            }
+            var _numSortSC = function(a, b) {
+              var na = parseInt((a.name || '').replace(/\D/g,''), 10);
+              var nb = parseInt((b.name || '').replace(/\D/g,''), 10);
+              if (isNaN(na)) na = Infinity;
+              if (isNaN(nb)) nb = Infinity;
+              return na - nb;
+            };
+            scPct.sort(_numSortSC);
+            scRpm.sort(_numSortSC);
+            if (scPct.length && scRpm.length) {
+              groups.push({ paired: true,
+                left:  { heading: 'Slipper Clutch \u2014 Lock %', vars: scPct },
+                right: { heading: 'Slipper Clutch \u2014 RPM',    vars: scRpm } });
+            } else {
+              groups.push({ heading: 'Slipper Clutch', vars: catVars });
+            }
+            if (scOther.length) groups.push({ heading: 'Slipper Clutch \u2014 Other', vars: scOther });
+          } else if (catU === 'TIMING') {
+            // Sort by leading numeric prefix ($10…$29 → 500…10000 rpm)
+            var _timingSort = function(a, b) {
+              var na = parseInt((a.name || '').replace(/^\$/, ''), 10);
+              var nb = parseInt((b.name || '').replace(/^\$/, ''), 10);
+              return (isNaN(na) ? 9999 : na) - (isNaN(nb) ? 9999 : nb);
+            };
+            var sorted = catVars.slice().sort(_timingSort);
+            var half   = Math.ceil(sorted.length / 2);
+            var tLeft  = sorted.slice(0, half);
+            var tRight = sorted.slice(half);
+            if (tLeft.length && tRight.length) {
+              groups.push({ paired: true, _skipAlpha: true,
+                left:  { heading: 'Timing \u2014 Low RPM',  vars: tLeft  },
+                right: { heading: 'Timing \u2014 High RPM', vars: tRight } });
+            } else {
+              groups.push({ heading: 'Timing', vars: sorted, _skipAlpha: true });
+            }
+          } else if (catU.indexOf('4-LINK') !== -1 || catU.indexOf('4LINK') !== -1) {
+            // 4-link categories (e.g. Meo's 4-Link): split into Axle Mounts / Frame Mounts / Arm Length
+            var _upper1st = function(a, b) {
+              var au = /upper/i.test(a.displayName), bu = /upper/i.test(b.displayName);
+              return au === bu ? 0 : au ? -1 : 1;
+            };
+            var m4Axle = [], m4Frame = [], m4Length = [], m4Other = [];
+            for (var vi = 0; vi < catVars.length; vi++) {
+              var dn4 = catVars[vi].displayName || '';
+              if      (/link height/i.test(dn4))  m4Axle.push(catVars[vi]);
+              else if (/mount height/i.test(dn4)) m4Frame.push(catVars[vi]);
+              else if (/arm length/i.test(dn4))   m4Length.push(catVars[vi]);
+              else                                m4Other.push(catVars[vi]);
+            }
+            m4Axle.sort(_upper1st);
+            m4Frame.sort(_upper1st);
+            m4Length.sort(_upper1st);
+            if (m4Axle.length && m4Frame.length) {
+              groups.push({ paired: true, _skipAlpha: true,
+                left:  { heading: '4-Link \u2014 Axle Mounts',  vars: m4Axle  },
+                right: { heading: '4-Link \u2014 Frame Mounts', vars: m4Frame } });
+            } else {
+              groups.push({ heading: cat, vars: catVars });
+            }
+            if (m4Length.length) groups.push({ heading: '4-Link \u2014 Arm Length', vars: m4Length, _skipAlpha: true });
+            if (m4Other.length)  groups.push({ heading: cat, vars: m4Other });
           } else {
             groups.push({ heading: cat, vars: catVars });
           }
@@ -290,6 +451,9 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           return an < bn ? -1 : an > bn ? 1 : 0;
         };
         for (var gi = 0; gi < groups.length; gi++) {
+          if (groups[gi]._skipAlpha) continue; // preserve explicit sort (e.g. Upper before Lower)
+          var grpHeading = (groups[gi].heading || (groups[gi].paired && groups[gi].left && groups[gi].left.heading) || '').toLowerCase();
+          if (grpHeading.indexOf('slipper') !== -1) continue; // preserve numeric order
           if (groups[gi].paired) {
             groups[gi].left.vars.sort(_alphaSort);
             groups[gi].right.vars.sort(_alphaSort);
@@ -298,6 +462,48 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           }
         }
         $scope.tuneGroups = groups;
+
+        // ── Build super-category sections ──────────────────────────────────
+        // Assign each group a superCat based on its heading text
+        var _groupSuperCat = function(grp) {
+          var h = ((grp.paired ? (grp.left && grp.left.heading) : grp.heading) || '').toUpperCase();
+          if (/ENGINE|TIMING/.test(h))                                       return 'engine';
+          if (/DRIVETRAIN|SLIPPER|TRANSMISSION|CONVERTER|DIFFERENTIAL|DIFF\b/.test(h))           return 'drivetrain';
+          if (/SUSPENSION|WHEEL|CHASSI|AXLE|4.LINK/.test(h))                return 'suspension';
+          return 'general';
+        };
+        var _scOrder = ['engine', 'drivetrain', 'suspension', 'general'];
+        var _scMeta  = {
+          engine:     { label: 'Engine',     icon: '\u26A1' },  // ⚡
+          drivetrain: { label: 'Drivetrain', icon: '\u25B2' },  // ▲
+          suspension: { label: 'Suspension', icon: '\u25C6' },  // ◆
+          general:    { label: 'General',    icon: '\u25C7' }   // ◇
+        };
+        var scMap = { engine: [], drivetrain: [], suspension: [], general: [] };
+        for (var si = 0; si < groups.length; si++) {
+          scMap[_groupSuperCat(groups[si])].push(groups[si]);
+        }
+        // Always put 4-link groups first within Suspension
+        scMap.suspension.sort(function(a, b) {
+          var ah = ((a.paired ? (a.left && a.left.heading) : a.heading) || '').toUpperCase();
+          var bh = ((b.paired ? (b.left && b.left.heading) : b.heading) || '').toUpperCase();
+          var a4 = /4.LINK/.test(ah) ? 0 : 1;
+          var b4 = /4.LINK/.test(bh) ? 0 : 1;
+          return a4 - b4;
+        });
+        if (!$scope.tuneSuperCatCollapsed) $scope.tuneSuperCatCollapsed = {};
+        var newSuperCats = [];
+        for (var sci = 0; sci < _scOrder.length; sci++) {
+          var scId = _scOrder[sci];
+          newSuperCats.push({
+            id:     scId,
+            label:  _scMeta[scId].label,
+            icon:   _scMeta[scId].icon,
+            groups: scMap[scId]
+          });
+        }
+        $scope.tuneSuperCats = newSuperCats;
+        // ────────────────────────────────────────────────────────────────
 
         // Set slider min/max/value as JS properties after DOM renders
         // (attribute interpolation can race with browser clamping)
@@ -345,29 +551,29 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           }
         }
         if (!changed) return;
+        // Build name→tv lookup once, then query DOM by name attribute directly
+        var refreshLookup = {};
+        for (var rgi = 0; rgi < $scope.tuneGroups.length; rgi++) {
+          var rgv = _tuneGroupVars($scope.tuneGroups[rgi]);
+          for (var rvi = 0; rvi < rgv.length; rvi++) refreshLookup[rgv[rvi].name] = rgv[rvi];
+        }
         setTimeout(function() {
           var sliders = document.querySelectorAll('.fl-tune-slider');
           for (var si = 0; si < sliders.length; si++) {
             var s    = sliders[si];
             var name = s.getAttribute('data-tvname');
             if (!name || _tunePending[name]) continue;
-            for (var gi2 = 0; gi2 < $scope.tuneGroups.length; gi2++) {
-              var gv = _tuneGroupVars($scope.tuneGroups[gi2]);
-              for (var vi2 = 0; vi2 < gv.length; vi2++) {
-                if (gv[vi2].name !== name) continue;
-                var tv2 = gv[vi2];
-                s.value = tv2.val;
-                var mn  = parseFloat(s.min), mx = parseFloat(s.max);
-                var pct = mx > mn ? ((tv2.val - mn) / (mx - mn)) * 100 : 0;
-                var fill2 = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
-                if (fill2) fill2.style.width = pct + '%';
-                var row = s.parentNode && s.parentNode.parentNode;
-                if (row) {
-                  var valSpan = row.querySelector('.fl-tune-val');
-                  if (valSpan) valSpan.textContent = tv2.val.toFixed(tv2.dec);
-                }
-                break;
-              }
+            var tv2 = refreshLookup[name];
+            if (!tv2) continue;
+            s.value = tv2.val;
+            var mn  = parseFloat(s.min), mx = parseFloat(s.max);
+            var pct = mx > mn ? ((tv2.val - mn) / (mx - mn)) * 100 : 0;
+            var fill2 = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
+            if (fill2) fill2.style.width = pct + '%';
+            var row = s.parentNode && s.parentNode.parentNode;
+            if (row) {
+              var valSpan = row.querySelector('.fl-tune-val');
+              if (valSpan) valSpan.textContent = tv2.val.toFixed(tv2.dec);
             }
           }
         }, 80);
@@ -386,31 +592,82 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         var row = el.parentNode && el.parentNode.parentNode;
         if (row) {
           var valSpan = row.querySelector('.fl-tune-val');
-          if (valSpan) valSpan.textContent = val.toFixed(parseInt(el.getAttribute('data-dec') || '2', 10));
+          var _dataDec = el.getAttribute('data-dec'); if (valSpan) valSpan.textContent = val.toFixed(parseInt(_dataDec != null ? _dataDec : '2', 10));
         }
         // Update tv.val in scope data
         if (!name) return;
         for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
           var vars = _tuneGroupVars($scope.tuneGroups[gi]);
           for (var vi = 0; vi < vars.length; vi++) {
-            if (vars[vi].name === name) { vars[vi].val = val; return; }
+            if (vars[vi].name === name) { vars[vi].val = val; break; }
           }
         }
       };
 
-      // Shifter slider: update fill + ng-model sync + apply on mouseup
+      // Click-to-edit inline number input on the value display
+      window._fourlinkValClick = function(span) {
+        if (span._flEditing) return;
+        var row = span.parentNode;
+        if (!row) return;
+        var slider = row.querySelector('.fl-tune-slider[data-tvname]');
+        if (!slider) return;
+        var min = parseFloat(slider.min), max = parseFloat(slider.max);
+        var dec = parseInt(slider.getAttribute('data-dec') || '2', 10);
+        var cur = parseFloat(span.textContent) || 0;
+        span._flEditing = true;
+        var inp = document.createElement('input');
+        inp.type  = 'number';
+        inp.className = 'fl-tune-val-input';
+        inp.value = cur;
+        inp.step  = dec === 0 ? 1 : dec === 1 ? 0.1 : dec === 2 ? 0.01 : 0.001;
+        span.style.display = 'none';
+        row.insertBefore(inp, span);
+        inp.focus();
+        inp.select();
+        bngApi.engineLua('setCEFTyping(true)');
+        var _stopKey = function(e) { e.stopPropagation(); };
+        inp.addEventListener('keydown',  _stopKey);
+        inp.addEventListener('keyup',    _stopKey);
+        inp.addEventListener('keypress', _stopKey);
+        var _done = false;
+        var commit = function() {
+          if (_done) return; _done = true;
+          bngApi.engineLua('setCEFTyping(false)');
+          var v = parseFloat(inp.value);
+          if (isNaN(v)) v = cur;
+          v = Math.min(max, Math.max(min, v));
+          slider.value = v;
+          if (window._fourlinkTuneInput) window._fourlinkTuneInput(slider);
+          inp.remove();
+          span.style.display = '';
+          span._flEditing = false;
+        };
+        var cancel = function() {
+          if (_done) return; _done = true;
+          bngApi.engineLua('setCEFTyping(false)');
+          inp.remove();
+          span.style.display = '';
+          span._flEditing = false;
+        };
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter')  { inp.removeEventListener('blur', commit); commit(); }
+          if (e.key === 'Escape') { inp.removeEventListener('blur', commit); cancel(); }
+        });
+      };
+
+      // Shifter slider: update fill on input; apply config once on release (mouseup/touchend)
       window._fourlinkShifterSlider = function(el) {
         var pct = ((+el.value - +el.min) / (+el.max - +el.min)) * 100;
         var fill = el.parentNode && el.parentNode.querySelector('.fl-tune-track-fill');
         if (fill) fill.style.width = pct + '%';
-        // sync onto scope immediately via $evalAsync
-        $scope.$evalAsync(function() {
-          // ng-model handles this, but force pending apply on change
-        });
-        // apply on release
-        el.onchange = function() {
-          $scope.$evalAsync(function() { _applyShifterConfig(); });
-        };
+        // Attach change handler once per element
+        if (!el._flShifterBound) {
+          el._flShifterBound = true;
+          el.addEventListener('change', function() {
+            $scope.$evalAsync(function() { _applyShifterConfig(); });
+          });
+        }
       };
 
 
@@ -425,19 +682,86 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           }
         }
         _tunePending = {};
+        // Update baseline so modified-indicator clears after apply
+        for (var k in out) {
+          if (_presetOriginals && _presetOriginals[k] !== undefined) _presetOriginals[k] = out[k];
+          if (_tuneOriginals[k] !== undefined) _tuneOriginals[k] = out[k];
+        }
         bngApi.engineLua(
           'extensions.fourlinkWebApp.applyTuningVars(\'' +
           JSON.stringify(out).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
       };
 
-      // Reset all tuning vars to originals (single respawn)
+      // Reset to last loaded preset, or vehicle defaults if no preset has been loaded.
+      // Only restores UI slider values — does NOT apply to vehicle (user must hit Apply).
       $scope.resetTuningVars = function() {
+        var target = _presetOriginals || _tuneOriginals;
+        if (!target) return;
+        // Update all tv.val in tuneGroups to target values
         _tunePending = {};
-        bngApi.engineLua(
-          'extensions.fourlinkWebApp.applyTuningVars(\'' +
-          JSON.stringify(_tuneOriginals).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
-        );
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < vars.length; vi++) {
+            var tv = vars[vi];
+            if (target[tv.name] !== undefined) tv.val = target[tv.name];
+          }
+        }
+        // Update DOM sliders to reflect reset values
+        var resetLookup = {};
+        for (var rgi = 0; rgi < $scope.tuneGroups.length; rgi++) {
+          var rgv = _tuneGroupVars($scope.tuneGroups[rgi]);
+          for (var rvi = 0; rvi < rgv.length; rvi++) resetLookup[rgv[rvi].name] = rgv[rvi];
+        }
+        setTimeout(function() {
+          var sliders = document.querySelectorAll('.fl-tune-slider');
+          for (var si = 0; si < sliders.length; si++) {
+            var s    = sliders[si];
+            var name = s.getAttribute('data-tvname');
+            if (!name) continue;
+            var tv2 = resetLookup[name];
+            if (!tv2) continue;
+            s.value = tv2.val;
+            var mn  = parseFloat(s.min), mx = parseFloat(s.max);
+            var pct = mx > mn ? ((tv2.val - mn) / (mx - mn)) * 100 : 0;
+            var fill2 = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
+            if (fill2) fill2.style.width = pct + '%';
+            var row = s.parentNode && s.parentNode.parentNode;
+            if (row) {
+              var valSpan = row.querySelector('.fl-tune-val');
+              if (valSpan) valSpan.textContent = tv2.val.toFixed(tv2.dec);
+            }
+          }
+        }, 80);
+        // Also restore shifter scope values if resetting to a preset (no auto-apply)
+        if (_presetOriginals && $scope._presetShifterOriginals) {
+          var sc = $scope._presetShifterOriginals;
+          if (sc.enabled !== undefined)            $scope.shifter.enabled = !!sc.enabled;
+          if (sc.shift12RPM)                       $scope.shifter.shift12RPM = sc.shift12RPM;
+          if (sc.shift23RPM)                       $scope.shifter.shift23RPM = sc.shift23RPM;
+          if (sc.shift34RPM)                       $scope.shifter.shift34RPM = sc.shift34RPM;
+          if (sc.shift45RPM)                       $scope.shifter.shift45RPM = sc.shift45RPM;
+          if (sc.shift56RPM)                       $scope.shifter.shift56RPM = sc.shift56RPM;
+          if (sc.minThrottlePct !== undefined)     $scope.shifter.minThrottlePct = sc.minThrottlePct;
+          if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
+          // _applyShifterConfig() intentionally omitted — user must hit Apply
+        }
+      };
+
+      $scope.activePresetName = ''; // name of last loaded preset (shown on Reset button)
+      $scope.tuneSuperCatCollapsed = { engine: true, drivetrain: true, suspension: true, general: true };
+      $scope.tuneSuperCats = [
+        { id: 'engine',     label: 'Engine',     icon: '\u26A1', groups: [] },
+        { id: 'drivetrain', label: 'Drivetrain', icon: '\u25B2', groups: [] },
+        { id: 'suspension', label: 'Suspension', icon: '\u25C6', groups: [] },
+        { id: 'general',    label: 'General',    icon: '\u25C7', groups: [] }
+      ];
+
+      // Returns true if tv.val differs from the last loaded preset (or default if no preset)
+      $scope.tuneVarModified = function(tv) {
+        var baseline = _presetOriginals || _tuneOriginals;
+        if (!baseline || baseline[tv.name] === undefined) return false;
+        return Math.abs(tv.val - baseline[tv.name]) > 1e-9;
       };
 
       // ─────────────────────────────────────────────
@@ -464,11 +788,22 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           var vars = _tuneGroupVars($scope.tuneGroups[gi]);
           for (var vi = 0; vi < vars.length; vi++) vals[vars[vi].name] = vars[vi].val;
         }
+        var s = $scope.shifter;
+        var shifterSnap = {
+          enabled: s.enabled,
+          shift12RPM: s.shift12RPM,
+          shift23RPM: s.shift23RPM,
+          shift34RPM: s.shift34RPM,
+          shift45RPM: s.shift45RPM,
+          shift56RPM: s.shift56RPM,
+          minThrottlePct: s.minThrottlePct,
+          minShiftIntervalMs: s.minShiftIntervalMs
+        };
         var list = $scope.presets.slice();
         for (var i = 0; i < list.length; i++) {
-          if (list[i].name === name) { list[i].vals = vals; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
+          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
         }
-        list.push({ name: name, vals: vals });
+        list.push({ name: name, vals: vals, shifter: shifterSnap });
         $scope.presets = list;
         _persistPresets();
         $scope.presetName = '';
@@ -478,6 +813,11 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (!preset || !preset.vals) return;
         $scope.showPresetsPanel = false;
         var vals = preset.vals;
+        // Snapshot this preset as the new reset target
+        _presetOriginals = {};
+        for (var k in vals) { if (vals.hasOwnProperty(k)) _presetOriginals[k] = parseFloat(vals[k]); }
+        $scope._presetShifterOriginals = preset.shifter ? Object.assign({}, preset.shifter) : null;
+        $scope.activePresetName = preset.name;
         for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
           var vars = _tuneGroupVars($scope.tuneGroups[gi]);
           for (var vi = 0; vi < vars.length; vi++) {
@@ -487,6 +827,19 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               _tunePending[tv.name] = true;
             }
           }
+        }
+        // Load shifter settings if present
+        if (preset.shifter) {
+          var sc = preset.shifter;
+          if (sc.enabled !== undefined)          $scope.shifter.enabled = !!sc.enabled;
+          if (sc.shift12RPM)                     $scope.shifter.shift12RPM = sc.shift12RPM;
+          if (sc.shift23RPM)                     $scope.shifter.shift23RPM = sc.shift23RPM;
+          if (sc.shift34RPM)                     $scope.shifter.shift34RPM = sc.shift34RPM;
+          if (sc.shift45RPM)                     $scope.shifter.shift45RPM = sc.shift45RPM;
+          if (sc.shift56RPM)                     $scope.shifter.shift56RPM = sc.shift56RPM;
+          if (sc.minThrottlePct !== undefined)   $scope.shifter.minThrottlePct = sc.minThrottlePct;
+          if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
+          _applyShifterConfig();
         }
         setTimeout(function() {
           var sliders = document.querySelectorAll('.fl-tune-slider');
@@ -503,7 +856,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             var row = s.parentNode && s.parentNode.parentNode;
             if (row) {
               var valSpan = row.querySelector('.fl-tune-val');
-              var dec = parseInt(s.getAttribute('data-dec') || '2', 10);
+              var _d = s.getAttribute('data-dec'); var dec = parseInt(_d != null ? _d : '2', 10);
               if (valSpan) valSpan.textContent = v.toFixed(dec);
             }
           }
@@ -934,7 +1287,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         var d   = $scope.data       || {};
         var r0  = rows[0]           || {};   // first log row — matches what was on screen at log start
         var M_TO_IN_META = 39.37007874;
-        var KG_TO_LB     = 2.20462262;
         var M_TO_FT_META = 3.28084;
         var meta = [];
 
@@ -1153,7 +1505,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       });
 
       // ─────────────────────────────────────────────
-      // DRAG AUTO SHIFTER  (integrated from separate mod)
+      // AIR SHIFTER  (integrated from separate mod)
       // ─────────────────────────────────────────────
       var _shifterHasLoaded = false;
 
@@ -1202,17 +1554,41 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
 
       $scope.applyShifterConfig = _applyShifterConfig;
 
+      // Initialise fill widths on all shifter sliders (called on tab open and after first data load)
+      var _initShifterFills = function() {
+        setTimeout(function() {
+          var sliders = document.querySelectorAll('.fl-tune-category .fl-tune-slider[ng-model^="shifter."]');
+          for (var i = 0; i < sliders.length; i++) {
+            var el = sliders[i];
+            var mn = parseFloat(el.min), mx = parseFloat(el.max), v = parseFloat(el.value);
+            if (isNaN(mn) || isNaN(mx) || mx === mn) continue;
+            var pct = ((v - mn) / (mx - mn)) * 100;
+            var fill = el.parentNode && el.parentNode.querySelector('.fl-tune-track-fill');
+            if (fill) fill.style.width = pct + '%';
+          }
+        }, 80);
+      };
+
       var unListenShifter = $scope.$on('DragAutoShifterState', function(event, d) {
         if (!d) return;
         _commitScope(function() {
           $scope.shifter.connected = !!d.connected;
-          $scope.shifter.detectedTransmissionLabel = (d.detectedTransmissionLabel && d.detectedTransmissionLabel !== 'Detecting...') ? d.detectedTransmissionLabel : (d.resolvedGearboxName || 'Detecting...');
           $scope.shifter.detectedGearCount = d.detectedGearCount || 0;
+          // Always show detected label
+          if (d.detectedTransmissionLabel && d.detectedTransmissionLabel !== 'Detecting...') {
+            $scope.shifter.detectedTransmissionLabel = d.detectedTransmissionLabel;
+          } else if (d.resolvedGearboxName && d.resolvedGearboxName !== 'none') {
+            $scope.shifter.detectedTransmissionLabel = d.resolvedGearboxName;
+          }
+          // Always sync transmissionType from runtime (auto-detected)
+          if (d.transmissionType === 'powerglide' || d.transmissionType === 'th400') {
+            $scope.shifter.transmissionType = d.transmissionType;
+          }
+          // Sync config RPM/throttle values on first load only
           if (d.config && !_shifterHasLoaded) {
             _shifterHasLoaded = true;
             var c = d.config;
             if (c.enabled !== undefined) $scope.shifter.enabled = !!c.enabled;
-            if (c.transmissionType) $scope.shifter.transmissionType = c.transmissionType;
             if (c.shift12RPM) $scope.shifter.shift12RPM = c.shift12RPM;
             if (c.shift23RPM) $scope.shifter.shift23RPM = c.shift23RPM;
             if (c.shift34RPM) $scope.shifter.shift34RPM = c.shift34RPM;
@@ -1220,13 +1596,14 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (c.shift56RPM) $scope.shifter.shift56RPM = c.shift56RPM;
             if (c.minThrottlePct !== undefined) $scope.shifter.minThrottlePct = c.minThrottlePct;
             if (c.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = c.minShiftIntervalMs;
+            _initShifterFills();
           }
         });
       });
 
-      // Load manager when tuning tab opens
+      // Load manager and refresh fills when tuning tab opens
       $scope.$watch('tab', function(newTab) {
-        if (newTab === 'tuning') _pushShifterManager();
+        if (newTab === 'tuning') { _pushShifterManager(); _initShifterFills(); }
       });
       _pushShifterManager();
 
@@ -1594,12 +1971,25 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       function _startLoop() {
         if (_rafId) cancelAnimationFrame(_rafId);
         function loop() {
-          if (_geomCanvas && $scope.tab === 'inputs') _drawGeometry(_geomCanvas);
-          if (_logCanvas && $scope.tab === 'logging') _drawLoggedSignalsPlot(_logCanvas);
-          _rafId = requestAnimationFrame(loop);
+          var t = $scope.tab;
+          if (_geomCanvas && t === 'inputs')  _drawGeometry(_geomCanvas);
+          if (_logCanvas  && t === 'logging') _drawLoggedSignalsPlot(_logCanvas);
+          // Only keep RAF alive while on a canvas-rendering tab
+          if (t === 'inputs' || t === 'logging') {
+            _rafId = requestAnimationFrame(loop);
+          } else {
+            _rafId = null;
+          }
         }
         _rafId = requestAnimationFrame(loop);
       }
+
+      // Restart RAF loop when switching to a canvas tab
+      $scope.$watch('tab', function(newTab) {
+        if ((newTab === 'inputs' || newTab === 'logging') && !_rafId) {
+          _startLoop();
+        }
+      });
 
       $timeout(_initCanvases, 120);
       $timeout(function() {

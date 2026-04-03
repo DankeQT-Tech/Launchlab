@@ -252,7 +252,8 @@ M.savePresetsJson = function(jsonStr)
   local ok, data = pcall(jsonDecode, jsonStr)
   if not ok or type(data) ~= "table" then return end
   _tunePresets = data
-  pcall(jsonWriteFile, PRESETS_PATH, data, true)
+  pcall(function() FS:directoryCreate('temp/4linkAnalyzer') end)
+  pcall(jsonWriteFile, PRESETS_PATH, data)
   _presetsDirty = true
 end
 
