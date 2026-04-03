@@ -32,6 +32,7 @@ local cfg = {
 -- ─── Runtime state ───────────────────────────────────────────────────────────
 local lastPacket         = nil
 local lastCalc           = nil
+local lastTuningVars     = nil   -- cached separately so UI always has them even when lastCalc is nil
 local forceRefresh       = false
 local injectLastWallT    = 0
 local geTickLastWallT    = 0
@@ -227,6 +228,34 @@ local function getCgMeters(packet)
 end
 
 -- ─── Vehicle tuning variables ────────────────────────────────────────────────
+-- ─── Presets ─────────────────────────────────────────────────────────────────
+local _tunePresets    = nil   -- cached list; nil = not yet loaded
+local _presetsDirty   = true  -- send to UI on next tick
+
+local PRESETS_PATH = "temp/4linkAnalyzer/presets.json"
+
+local function _ensurePresets()
+  if _tunePresets ~= nil then return end
+  local ok, data = pcall(jsonReadFile, PRESETS_PATH)
+  _tunePresets = (ok and type(data) == "table") and data or {}
+  _presetsDirty = true
+end
+
+local function _presetsPayload()
+  _ensurePresets()
+  if not _presetsDirty then return nil end
+  _presetsDirty = false
+  return _tunePresets
+end
+
+M.savePresetsJson = function(jsonStr)
+  local ok, data = pcall(jsonDecode, jsonStr)
+  if not ok or type(data) ~= "table" then return end
+  _tunePresets = data
+  pcall(jsonWriteFile, PRESETS_PATH, data, true)
+  _presetsDirty = true
+end
+
 local function getTuningVars()
   local ok, playerVehicle = pcall(function()
     return core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
@@ -234,16 +263,22 @@ local function getTuningVars()
   if not ok or not playerVehicle then return nil end
   local vdata = playerVehicle.vdata
   if not vdata or type(vdata.variables) ~= "table" then return nil end
+  -- config.vars holds the actual tuned values (overrides over defaults)
+  local cfgVars = (playerVehicle.config and playerVehicle.config.vars) or {}
   local out = {}
   for _, vv in pairs(vdata.variables) do
     if type(vv) == "table" and vv.type == "range" and type(vv.val) == "number" then
+      local actual = vv.val
+      if type(cfgVars[vv.name]) == "number" then
+        actual = cfgVars[vv.name]
+      end
       out[#out + 1] = {
         name     = tostring(vv.name or ""),
         title    = tostring(vv.title or ""),
         category = tostring(vv.category or ""),
-        val      = vv.val,
-        min      = type(vv.minDis) == "number" and vv.minDis or vv.min,
-        max      = type(vv.maxDis) == "number" and vv.maxDis or vv.max,
+        val      = actual,
+        min      = vv.min,
+        max      = vv.max,
         unit     = tostring(vv.unit or ""),
       }
     end
@@ -539,6 +574,7 @@ local function calculate(packet)
     rideHeightFrontM = tonumber(packet.rideHeightFrontM),
     rideHeightRearM  = tonumber(packet.rideHeightRearM),
     tuningVars       = getTuningVars(),
+    presets          = _presetsPayload(),
   }
 end
 
@@ -815,7 +851,15 @@ function M.onUpdate(dt)
   if _uiSendTimer >= _uiSendInterval then
     _uiSendTimer = 0
     if guihooks then
-      pcall(guihooks.trigger, "FourLinkUpdate", lastCalc or { hasData = false })
+      -- Refresh tuning vars cache on every UI tick (cheap, vehicle-level only)
+      local tv = getTuningVars()
+      if tv then lastTuningVars = tv end
+      -- Build payload: copy lastCalc (or empty) then attach fresh tuningVars
+      local base = lastCalc or { hasData = false }
+      local payload = {}
+      for k, v in pairs(base) do payload[k] = v end
+      payload.tuningVars = lastTuningVars  -- always present if vehicle has vars
+      pcall(guihooks.trigger, "FourLinkUpdate", payload)
     end
   end
 end
@@ -827,8 +871,9 @@ function M.refresh()
 end
 
 function M.reset()
-  lastPacket  = nil
-  lastCalc    = nil
+  lastPacket     = nil
+  lastCalc       = nil
+  lastTuningVars = nil
   cfg.manualRearTire      = false
   cfg.manualFrontTire     = false
   cfg.manualWheelbase     = false
@@ -848,6 +893,36 @@ end
 
 function M.setMetric(v)
   cfg.useMetric = (v == true or v == "true")
+end
+
+function M.setTuningVar(name, value)
+  if type(name) ~= "string" or name == "" then return end
+  if type(value) ~= "number" then return end
+  local playerVehicle = core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
+  if not playerVehicle or not playerVehicle.config then return end
+  local cfg = playerVehicle.config
+  if not cfg.vars then cfg.vars = {} end
+  cfg.vars[name] = value
+  local veh = be:getPlayerVehicle(0)
+  if veh then veh:respawn(serialize(cfg)) end
+end
+
+-- Apply multiple tuning vars in a single respawn (called by Apply button)
+function M.applyTuningVars(varsJson)
+  if type(varsJson) ~= "string" then return end
+  local ok, decoded = pcall(jsonDecode, varsJson)
+  if not ok or type(decoded) ~= "table" then return end
+  local playerVehicle = core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
+  if not playerVehicle or not playerVehicle.config then return end
+  local cfg = playerVehicle.config
+  if not cfg.vars then cfg.vars = {} end
+  for name, value in pairs(decoded) do
+    if type(name) == "string" and type(value) == "number" then
+      cfg.vars[name] = value
+    end
+  end
+  local veh = be:getPlayerVehicle(0)
+  if veh then veh:respawn(serialize(cfg)) end
 end
 
 function M.reloadApp()

@@ -150,11 +150,355 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       // ─────────────────────────────────────────────
       // NAV / HELPERS
       // ─────────────────────────────────────────────
-      $scope.setTab = function(t) { $scope.tab = t; };
+      $scope.setTab = function(t) {
+        $scope.tab = t;
+        if (t === 'tuning' && $scope.data && $scope.data.tuningVars) {
+          _buildTuneGroups($scope.data.tuningVars);
+        }
+      };
 
       $scope.hasData = function() { return $scope.data && $scope.data.hasData; };
       $scope.hasNum  = function(v) { return v !== null && v !== undefined && !isNaN(v); };
       $scope.fmt0    = function(v) { return $scope.hasNum(v) ? parseFloat(v).toFixed(0) : 'n/a'; };
+
+      // ─────────────────────────────────────────────
+      // TUNING TAB
+      // ─────────────────────────────────────────────
+      $scope.tuneGroups = [];
+      var _tuneOriginals  = {};   // name → original value for reset
+      var _tunePending    = {};   // name → true if slider moved but not yet applied
+
+      // Detect front / rear from variable name
+      var _tuneFR = function(name) {
+        var n = (name || '').toUpperCase();
+        if (/_F([_0-9]|$)/.test(n)) return 'FRONT';
+        if (/_R([LR_0-9]|$)/.test(n)) return 'REAR';
+        return null;
+      };
+
+      // Decide decimal places from range span
+      var _tuneDec = function(tv) {
+        var span = Math.abs((tv.max || 0) - (tv.min || 0));
+        if (span === 0) return 2;
+        if (span <= 1) return 3;
+        if (span <= 10) return 2;
+        if (span <= 100) return 1;
+        return 0;
+      };
+
+      // Step size from decimals
+      var _tuneStep = function(dec) {
+        if (dec >= 3) return 0.001;
+        if (dec === 2) return 0.01;
+        if (dec === 1) return 0.1;
+        return 1;
+      };
+
+      // Returns flat vars array for a group — handles paired layout
+      var _tuneGroupVars = function(grp) {
+        return grp.paired ? grp.left.vars.concat(grp.right.vars) : (grp.vars || []);
+      };
+
+      // Build grouped structure from raw tuningVars array
+      var _buildTuneGroups = function(tvars) {
+        if (!tvars || !tvars.length) { $scope.tuneGroups = []; return; }
+        var catOrder = [], catMap = {};
+        for (var i = 0; i < tvars.length; i++) {
+          var tv = tvars[i];
+          var cat = (tv.category && tv.category !== '') ? tv.category : 'Other';
+          cat = cat.charAt(0).toUpperCase() + cat.slice(1);
+          // Name-based overrides: force certain vars into a specific category
+          if (/scramble/i.test(tv.name)) { cat = 'Engine'; tv = Object.assign({}, tv, { unit: '' }); }
+          if (!catMap[cat]) { catMap[cat] = []; catOrder.push(cat); }
+
+          var label = (tv.title && tv.title !== '') ? tv.title : tv.name;
+          if (label.charAt(0) === '$') label = label.slice(1);
+          var dec  = _tuneDec(tv);
+          var item = {
+            name:        tv.name,
+            displayName: label,
+            val:         parseFloat(tv.val.toFixed(dec + 1)),
+            min:         tv.min,
+            max:         tv.max,
+            unit:        tv.unit || '',
+            dec:         dec,
+            step:        _tuneStep(dec)
+          };
+          catMap[cat].push(item);
+
+          // Store original for reset (only first time)
+          if (_tuneOriginals[tv.name] === undefined) {
+            _tuneOriginals[tv.name] = tv.val;
+          }
+        }
+
+        var groups = [];
+        for (var ci = 0; ci < catOrder.length; ci++) {
+          var cat     = catOrder[ci];
+          var catVars = catMap[cat];
+          var catU    = cat.toUpperCase();
+
+          if (catU === 'SUSPENSION' || catU === 'WHEELS') {
+            var front = [], rear = [], other = [];
+            for (var vi = 0; vi < catVars.length; vi++) {
+              var fr = _tuneFR(catVars[vi].name);
+              if (fr === 'FRONT') front.push(catVars[vi]);
+              else if (fr === 'REAR') rear.push(catVars[vi]);
+              else other.push(catVars[vi]);
+            }
+            if (front.length && rear.length) {
+              groups.push({ paired: true,
+                left:  { heading: cat + ' \u2014 Front', vars: front },
+                right: { heading: cat + ' \u2014 Rear',  vars: rear } });
+            } else {
+              if (front.length) groups.push({ heading: cat + ' \u2014 Front', vars: front });
+              if (rear.length)  groups.push({ heading: cat + ' \u2014 Rear',  vars: rear });
+            }
+            if (other.length) groups.push({ heading: catU === 'SUSPENSION' ? 'Chassis' : cat + ' \u2014 Other', vars: other });
+          } else if (catU === 'ENGINE') {
+            var eMPH = [], ePSI = [], eOther = [];
+            for (var vi = 0; vi < catVars.length; vi++) {
+              var u = (catVars[vi].unit || '').toUpperCase();
+              if (u === 'MPH') eMPH.push(catVars[vi]);
+              else if (u === 'PSI') ePSI.push(catVars[vi]);
+              else eOther.push(catVars[vi]);
+            }
+            var _numSort = function(a, b) {
+              var na = parseInt((a.displayName || a.name).replace(/\D/g,''), 10) || 0;
+              var nb = parseInt((b.displayName || b.name).replace(/\D/g,''), 10) || 0;
+              return na - nb;
+            };
+            eMPH.sort(_numSort);
+            ePSI.sort(_numSort);
+            if (eMPH.length && ePSI.length) {
+              groups.push({ paired: true,
+                left:  { heading: 'Engine \u2014 Speed Targets', vars: eMPH },
+                right: { heading: 'Engine \u2014 Boost Targets', vars: ePSI } });
+            } else {
+              if (eMPH.length) groups.push({ heading: 'Engine \u2014 Speed Targets', vars: eMPH });
+              if (ePSI.length) groups.push({ heading: 'Engine \u2014 Boost Targets', vars: ePSI });
+            }
+            if (eOther.length) groups.push({ heading: 'Engine \u2014 Other', vars: eOther });
+          } else {
+            groups.push({ heading: cat, vars: catVars });
+          }
+        }
+        // Sort variables alphabetically within each group (handles paired too)
+        var _alphaSort = function(a, b) {
+          var an = (a.displayName || '').toLowerCase();
+          var bn = (b.displayName || '').toLowerCase();
+          return an < bn ? -1 : an > bn ? 1 : 0;
+        };
+        for (var gi = 0; gi < groups.length; gi++) {
+          if (groups[gi].paired) {
+            groups[gi].left.vars.sort(_alphaSort);
+            groups[gi].right.vars.sort(_alphaSort);
+          } else {
+            groups[gi].vars.sort(_alphaSort);
+          }
+        }
+        $scope.tuneGroups = groups;
+
+        // Set slider min/max/value as JS properties after DOM renders
+        // (attribute interpolation can race with browser clamping)
+        setTimeout(function() {
+          // Build a flat name→tv lookup covering paired and normal groups
+          var lookup = {};
+          for (var gi2 = 0; gi2 < groups.length; gi2++) {
+            var gv = _tuneGroupVars(groups[gi2]);
+            for (var vi2 = 0; vi2 < gv.length; vi2++) lookup[gv[vi2].name] = gv[vi2];
+          }
+          var sliders = document.querySelectorAll('.fl-tune-slider');
+          for (var si = 0; si < sliders.length; si++) {
+            var s  = sliders[si];
+            var tv = lookup[s.getAttribute('data-tvname')];
+            if (!tv) continue;
+            s.min   = tv.min;
+            s.max   = tv.max;
+            s.step  = tv.step;
+            s.value = tv.val;
+            var pct = tv.max > tv.min ? ((tv.val - tv.min) / (tv.max - tv.min)) * 100 : 0;
+            var fill = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
+            if (fill) fill.style.width = pct + '%';
+          }
+        }, 80);
+      };
+
+      // Refresh tv.val in existing groups WITHOUT rebuilding Angular structure.
+      // Skips vars with pending (unsaved) changes.
+      var _refreshTuneValues = function(tvars) {
+        if (!tvars || !$scope.tuneGroups.length) return;
+        var lookup = {};
+        for (var i = 0; i < tvars.length; i++) lookup[tvars[i].name] = tvars[i];
+        var changed = false;
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var gvars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < gvars.length; vi++) {
+            var tv = gvars[vi];
+            if (_tunePending[tv.name]) continue;
+            var fresh = lookup[tv.name];
+            if (!fresh) continue;
+            var newVal = parseFloat(fresh.val.toFixed(tv.dec + 1));
+            if (Math.abs(newVal - tv.val) < 1e-9) continue;
+            tv.val = newVal;
+            changed = true;
+          }
+        }
+        if (!changed) return;
+        setTimeout(function() {
+          var sliders = document.querySelectorAll('.fl-tune-slider');
+          for (var si = 0; si < sliders.length; si++) {
+            var s    = sliders[si];
+            var name = s.getAttribute('data-tvname');
+            if (!name || _tunePending[name]) continue;
+            for (var gi2 = 0; gi2 < $scope.tuneGroups.length; gi2++) {
+              var gv = _tuneGroupVars($scope.tuneGroups[gi2]);
+              for (var vi2 = 0; vi2 < gv.length; vi2++) {
+                if (gv[vi2].name !== name) continue;
+                var tv2 = gv[vi2];
+                s.value = tv2.val;
+                var mn  = parseFloat(s.min), mx = parseFloat(s.max);
+                var pct = mx > mn ? ((tv2.val - mn) / (mx - mn)) * 100 : 0;
+                var fill2 = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
+                if (fill2) fill2.style.width = pct + '%';
+                var row = s.parentNode && s.parentNode.parentNode;
+                if (row) {
+                  var valSpan = row.querySelector('.fl-tune-val');
+                  if (valSpan) valSpan.textContent = tv2.val.toFixed(tv2.dec);
+                }
+                break;
+              }
+            }
+          }
+        }, 80);
+      };
+
+      // oninput: visual-only update while dragging (no Lua call, no respawn)
+      window._fourlinkTuneInput = function(el) {
+        var name = el.getAttribute('data-tvname');
+        var val  = parseFloat(el.value);
+        if (name) _tunePending[name] = true;
+        // Update fill gradient
+        var pct = ((val - parseFloat(el.min)) / (parseFloat(el.max) - parseFloat(el.min))) * 100;
+        var fill = el.parentNode && el.parentNode.querySelector('.fl-tune-track-fill');
+        if (fill) fill.style.width = pct + '%';
+        // Update displayed value text
+        var row = el.parentNode && el.parentNode.parentNode;
+        if (row) {
+          var valSpan = row.querySelector('.fl-tune-val');
+          if (valSpan) valSpan.textContent = val.toFixed(parseInt(el.getAttribute('data-dec') || '2', 10));
+        }
+        // Update tv.val in scope data
+        if (!name) return;
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < vars.length; vi++) {
+            if (vars[vi].name === name) { vars[vi].val = val; return; }
+          }
+        }
+      };
+
+      // Apply all current slider values in a single respawn
+      $scope.applyTuningVars = function() {
+        var out = {};
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < vars.length; vi++) {
+            out[vars[vi].name] = vars[vi].val;
+          }
+        }
+        _tunePending = {};
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.applyTuningVars(\'' +
+          JSON.stringify(out).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+
+      // Reset all tuning vars to originals (single respawn)
+      $scope.resetTuningVars = function() {
+        _tunePending = {};
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.applyTuningVars(\'' +
+          JSON.stringify(_tuneOriginals).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+
+      // ─────────────────────────────────────────────
+      // PRESETS  (persisted via Lua file I/O)
+      // ─────────────────────────────────────────────
+      $scope.presets        = [];
+      $scope.presetSelected = null;
+      $scope.presetName     = '';
+      $scope.showPresetsPanel = false;
+
+      var _persistPresets = function() {
+        var json = JSON.stringify($scope.presets);
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.savePresetsJson(\'' +
+          json.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+
+      $scope.savePreset = function() {
+        var name = ($scope.presetName || '').trim();
+        if (!name) return;
+        var vals = {};
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < vars.length; vi++) vals[vars[vi].name] = vars[vi].val;
+        }
+        var list = $scope.presets.slice();
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].name === name) { list[i].vals = vals; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
+        }
+        list.push({ name: name, vals: vals });
+        $scope.presets = list;
+        _persistPresets();
+        $scope.presetName = '';
+      };
+
+      $scope.loadPreset = function(preset) {
+        if (!preset || !preset.vals) return;
+        $scope.showPresetsPanel = false;
+        var vals = preset.vals;
+        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+          for (var vi = 0; vi < vars.length; vi++) {
+            var tv = vars[vi];
+            if (vals.hasOwnProperty(tv.name)) {
+              tv.val = parseFloat(vals[tv.name]);
+              _tunePending[tv.name] = true;
+            }
+          }
+        }
+        setTimeout(function() {
+          var sliders = document.querySelectorAll('.fl-tune-slider');
+          for (var si = 0; si < sliders.length; si++) {
+            var s = sliders[si];
+            var nm = s.getAttribute('data-tvname');
+            if (!nm || !vals.hasOwnProperty(nm)) continue;
+            var v = parseFloat(vals[nm]);
+            s.value = v;
+            var mn = parseFloat(s.min), mx = parseFloat(s.max);
+            var pct = mx > mn ? ((v - mn) / (mx - mn)) * 100 : 0;
+            var fill = s.parentNode && s.parentNode.querySelector('.fl-tune-track-fill');
+            if (fill) fill.style.width = pct + '%';
+            var row = s.parentNode && s.parentNode.parentNode;
+            if (row) {
+              var valSpan = row.querySelector('.fl-tune-val');
+              var dec = parseInt(s.getAttribute('data-dec') || '2', 10);
+              if (valSpan) valSpan.textContent = v.toFixed(dec);
+            }
+          }
+        }, 60);
+      };
+
+      $scope.deletePreset = function(preset, $event) {
+        if ($event) $event.stopPropagation();
+        if (!preset) return;
+        $scope.presets = $scope.presets.filter(function(p) { return p.name !== preset.name; });
+        _persistPresets();
+      };
 
       // ─────────────────────────────────────────────
       // UNIT FORMATTERS
@@ -733,7 +1077,21 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       // ─────────────────────────────────────────────
       var unListenData = $scope.$on('FourLinkUpdate', function(event, d) {
         if (!d) return;
-        _commitScope(function() { $scope.data = d; });
+        _commitScope(function() {
+          $scope.data = d;
+          if (d.presets) {
+            $scope.presets = d.presets;
+          }
+          if (d.tuningVars) {
+            if (!$scope.tuneGroups.length) {
+              // Initial / tab not yet opened: build full structure
+              _buildTuneGroups(d.tuningVars);
+            } else if ($scope.tab === 'tuning') {
+              // Tab is open: refresh values in-place, never tear down groups
+              _refreshTuneValues(d.tuningVars);
+            }
+          }
+        });
       });
 
       var unListenLog = $scope.$on('FourLinkLogUpdate', function(event, d) {
@@ -3159,6 +3517,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (window._fourlinkCadInvoke) delete window._fourlinkCadInvoke;
         if (window._fourlinkCadPointer) delete window._fourlinkCadPointer;
         if (window._fourlinkCadPointerAttr) delete window._fourlinkCadPointerAttr;
+        if (window._fourlinkTuneInput)  delete window._fourlinkTuneInput;
       });
 
     }] // end controller

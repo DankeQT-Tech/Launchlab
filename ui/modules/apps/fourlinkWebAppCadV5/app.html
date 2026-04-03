@@ -1169,6 +1169,136 @@ label,
   touch-action:none;
 }
 
+/* ═══ TUNING ═══ */
+.fl-tune-scroll {
+  flex:1; overflow-y:auto; overflow-x:hidden; padding:10px 14px 18px;
+}
+.fl-tune-category {
+  margin-bottom:10px;
+}
+.fl-tune-cat-header {
+  font-size:7px; letter-spacing:0.22em; text-transform:uppercase;
+  color:var(--text-3); font-weight:700;
+  padding:8px 6px 4px; flex-shrink:0;
+  border-top:1px solid var(--border); margin-top:2px;
+}
+.fl-tune-category:first-child .fl-tune-cat-header,
+.fl-tune-pair .fl-tune-cat-header {
+  border-top:none; margin-top:0; padding-top:4px;
+}
+.fl-tune-row {
+  display:flex; align-items:center; gap:8px;
+  padding:4px 6px; border-radius:var(--r-xs);
+  transition: background 0.12s ease;
+}
+.fl-tune-row:hover { background:var(--bg-card-hover); }
+.fl-tune-label {
+  flex:0 0 140px; min-width:0;
+  font-size:8.5px; color:var(--text-2); letter-spacing:0.04em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font-weight:600;
+}
+.fl-tune-slider-wrap {
+  flex:1; min-width:60px; position:relative; height:18px;
+  display:flex; align-items:center;
+}
+.fl-tune-track-bg, .fl-tune-track-fill {
+  position:absolute; left:0; height:2px; border-radius:1px;
+  pointer-events:none; top:50%; transform:translateY(-50%);
+}
+.fl-tune-track-bg  { width:100%; background:rgba(255,255,255,0.12); }
+.fl-tune-track-fill{ width:0%;   background:var(--accent); }
+.fl-tune-slider {
+  -webkit-appearance:none; appearance:none;
+  position:relative; z-index:1;
+  width:100%; height:18px; outline:none; cursor:pointer;
+  background:transparent; border:none; margin:0; padding:0;
+}
+.fl-tune-slider::-webkit-slider-runnable-track {
+  -webkit-appearance:none; appearance:none;
+  background:transparent !important; border:none; box-shadow:none;
+  height:18px;
+}
+.fl-tune-slider::-webkit-slider-thumb {
+  -webkit-appearance:none; appearance:none;
+  width:10px; height:10px; border-radius:50%;
+  background:var(--accent); border:2px solid var(--bg);
+  box-shadow:0 0 6px rgba(255,152,67,0.35);
+  cursor:pointer; transition: transform 0.1s;
+  margin-top: 4px;
+}
+.fl-tune-slider::-webkit-slider-thumb:hover {
+  transform:scale(1.3);
+  box-shadow:0 0 12px rgba(255,152,67,0.5);
+}
+.fl-tune-val {
+  flex:0 0 60px; text-align:right;
+  font-size:10px; font-weight:600; color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
+.fl-tune-unit {
+  flex:0 0 32px;
+  font-size:8px; color:var(--text-3); font-weight:500;
+}
+.fl-tune-range {
+  display:flex; justify-content:space-between;
+  padding:0 6px; margin-top:-1px;
+}
+.fl-tune-range-val {
+  font-size:7px; color:var(--text-3); font-variant-numeric:tabular-nums;
+}
+.fl-tune-empty {
+  padding:40px 20px; text-align:center;
+  color:var(--text-3); font-size:10px; letter-spacing:0.06em;
+}
+/* ── Presets dropdown ── */
+.fl-preset-wrap {
+  position:relative;
+}
+.fl-preset-panel {
+  position:absolute; top:calc(100% + 4px); right:0; z-index:200;
+  width:200px;
+  background:var(--bg-2); border:1px solid var(--border);
+  border-radius:4px; box-shadow:0 4px 16px rgba(0,0,0,0.5);
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.fl-preset-list {
+  max-height:160px; overflow-y:auto;
+}
+.fl-preset-item {
+  display:flex; align-items:center; padding:0 8px;
+  height:26px; cursor:pointer; gap:6px;
+  font-size:9px; color:var(--text);
+}
+.fl-preset-item:hover { background:rgba(255,255,255,0.06); }
+.fl-preset-item-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fl-preset-item-del {
+  flex:0 0 auto; font-size:9px; color:var(--text-3);
+  background:none; border:none; cursor:pointer; padding:2px 4px;
+  border-radius:2px; line-height:1;
+}
+.fl-preset-item-del:hover { color:#e75; background:rgba(200,80,60,0.15); }
+.fl-preset-empty {
+  padding:10px 8px; font-size:9px; color:var(--text-3); text-align:center;
+}
+.fl-preset-save {
+  display:flex; gap:4px; align-items:center;
+  padding:6px 8px; border-top:1px solid var(--border);
+}
+.fl-preset-name-input {
+  flex:1; min-width:0; height:22px;
+  background:var(--bg); color:var(--text); border:1px solid var(--border);
+  border-radius:3px; font-size:9px; padding:0 6px; outline:none;
+}
+.fl-preset-name-input::placeholder { color:var(--text-3); }
+.fl-preset-name-input:focus { border-color:var(--accent); }
+.fl-tune-pair {
+  display:flex; gap:12px; align-items:flex-start;
+}
+.fl-tune-col {
+  flex:1; min-width:0;
+}
+
 /* ═══ DEBUG ═══ */
 .fl-debug-content { flex:1; overflow:auto; padding:10px }
 .fl-debug-pre {
@@ -1236,6 +1366,10 @@ label,
       <a class="fl-nav-item" ng-class="{active: tab==='logging'}" ng-click="setTab('logging')">
         <span class="fl-nav-icon">&#9671;</span>
         <span class="fl-nav-label">Log</span>
+      </a>
+      <a class="fl-nav-item" ng-class="{active: tab==='tuning'}" ng-click="setTab('tuning')">
+        <span class="fl-nav-icon">&#9881;</span>
+        <span class="fl-nav-label">Tune</span>
       </a>
       <a class="fl-nav-item" ng-class="{active: tab==='debug'}" ng-click="setTab('debug')">
         <span class="fl-nav-icon">&#9632;</span>
@@ -1493,6 +1627,97 @@ label,
                 </div>
               </div>
             </aside>
+          </div>
+        </div>
+
+        <!-- TUNING TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='tuning'">
+          <div class="fl-panel-header">
+            <span class="fl-panel-title">Tuning Variables</span>
+            <div class="fl-panel-actions">
+              <div class="fl-preset-wrap" ng-show="tuneGroups.length">
+                <button class="fl-btn" ng-click="showPresetsPanel=!showPresetsPanel">Presets ▾</button>
+                <div class="fl-preset-panel" ng-show="showPresetsPanel">
+                  <div class="fl-preset-list">
+                    <div class="fl-preset-empty" ng-show="!presets.length">No presets saved</div>
+                    <div class="fl-preset-item" ng-repeat="p in presets" ng-click="loadPreset(p)">
+                      <span class="fl-preset-item-name" title="{{ p.name }}">{{ p.name }}</span>
+                      <button class="fl-preset-item-del" ng-click="deletePreset(p, $event)" title="Delete">✕</button>
+                    </div>
+                  </div>
+                  <div class="fl-preset-save">
+                    <input class="fl-preset-name-input" type="text" ng-model="presetName"
+                           placeholder="name…" maxlength="40"
+                           ng-keydown="$event.keyCode===13 && presetName.trim() && savePreset()">
+                    <button class="fl-btn fl-btn--accent" ng-click="savePreset()" ng-disabled="!presetName.trim()">Save</button>
+                  </div>
+                </div>
+              </div>
+              <button class="fl-btn" ng-click="resetTuningVars()" ng-show="tuneGroups.length">Reset</button>
+              <button class="fl-btn fl-btn--accent" ng-click="applyTuningVars()" ng-show="tuneGroups.length">Apply</button>
+            </div>
+          </div>
+          <div class="fl-tune-scroll" ng-show="tuneGroups.length">
+            <div ng-repeat="grp in tuneGroups">
+              <!-- Paired two-column layout (e.g. Speed + Boost) -->
+              <div ng-if="grp.paired" class="fl-tune-pair">
+                <div class="fl-tune-category fl-tune-col">
+                  <div class="fl-tune-cat-header">{{ grp.left.heading }}</div>
+                  <div class="fl-tune-row" ng-repeat="tv in grp.left.vars">
+                    <span class="fl-tune-label" title="{{ tv.name }}">{{ tv.displayName }}</span>
+                    <div class="fl-tune-slider-wrap">
+                      <div class="fl-tune-track-bg"></div>
+                      <div class="fl-tune-track-fill"></div>
+                      <input type="range" class="fl-tune-slider no-drag"
+                             data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
+                             value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
+                             step="{{ tv.step }}"
+                             oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                    </div>
+                    <span class="fl-tune-val">{{ (tv.val || 0).toFixed(tv.dec || 2) }}</span>
+                    <span class="fl-tune-unit">{{ tv.unit }}</span>
+                  </div>
+                </div>
+                <div class="fl-tune-category fl-tune-col">
+                  <div class="fl-tune-cat-header">{{ grp.right.heading }}</div>
+                  <div class="fl-tune-row" ng-repeat="tv in grp.right.vars">
+                    <span class="fl-tune-label" title="{{ tv.name }}">{{ tv.displayName }}</span>
+                    <div class="fl-tune-slider-wrap">
+                      <div class="fl-tune-track-bg"></div>
+                      <div class="fl-tune-track-fill"></div>
+                      <input type="range" class="fl-tune-slider no-drag"
+                             data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
+                             value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
+                             step="{{ tv.step }}"
+                             oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                    </div>
+                    <span class="fl-tune-val">{{ (tv.val || 0).toFixed(tv.dec || 2) }}</span>
+                    <span class="fl-tune-unit">{{ tv.unit }}</span>
+                  </div>
+                </div>
+              </div>
+              <!-- Normal single-column group -->
+              <div ng-if="!grp.paired" class="fl-tune-category">
+                <div class="fl-tune-cat-header">{{ grp.heading }}</div>
+                <div class="fl-tune-row" ng-repeat="tv in grp.vars">
+                  <span class="fl-tune-label" title="{{ tv.name }}">{{ tv.displayName }}</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill"></div>
+                    <input type="range" class="fl-tune-slider no-drag"
+                           data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
+                           value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
+                           step="{{ tv.step }}"
+                           oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                  </div>
+                  <span class="fl-tune-val">{{ (tv.val || 0).toFixed(tv.dec || 2) }}</span>
+                  <span class="fl-tune-unit">{{ tv.unit }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="fl-tune-empty" ng-show="!tuneGroups.length">
+            No tuning variables available for this vehicle.
           </div>
         </div>
 
