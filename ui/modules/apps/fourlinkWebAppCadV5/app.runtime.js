@@ -744,11 +744,11 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (_presetOriginals && $scope._presetShifterOriginals) {
           var sc = $scope._presetShifterOriginals;
           if (sc.enabled !== undefined)            $scope.shifter.enabled = !!sc.enabled;
-          if (sc.shift12RPM)                       $scope.shifter.shift12RPM = sc.shift12RPM;
-          if (sc.shift23RPM)                       $scope.shifter.shift23RPM = sc.shift23RPM;
-          if (sc.shift34RPM)                       $scope.shifter.shift34RPM = sc.shift34RPM;
-          if (sc.shift45RPM)                       $scope.shifter.shift45RPM = sc.shift45RPM;
-          if (sc.shift56RPM)                       $scope.shifter.shift56RPM = sc.shift56RPM;
+          if (sc.shift12RPM !== undefined)         $scope.shifter.shift12RPM = sc.shift12RPM;
+          if (sc.shift23RPM !== undefined)         $scope.shifter.shift23RPM = sc.shift23RPM;
+          if (sc.shift34RPM !== undefined)         $scope.shifter.shift34RPM = sc.shift34RPM;
+          if (sc.shift45RPM !== undefined)         $scope.shifter.shift45RPM = sc.shift45RPM;
+          if (sc.shift56RPM !== undefined)         $scope.shifter.shift56RPM = sc.shift56RPM;
           if (sc.minThrottlePct !== undefined)     $scope.shifter.minThrottlePct = sc.minThrottlePct;
           if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
           // _applyShifterConfig() intentionally omitted — user must hit Apply
@@ -857,13 +857,13 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         // Load shifter settings if present
         if (preset.shifter) {
           var sc = preset.shifter;
-          if (sc.enabled !== undefined)          $scope.shifter.enabled = !!sc.enabled;
-          if (sc.shift12RPM)                     $scope.shifter.shift12RPM = sc.shift12RPM;
-          if (sc.shift23RPM)                     $scope.shifter.shift23RPM = sc.shift23RPM;
-          if (sc.shift34RPM)                     $scope.shifter.shift34RPM = sc.shift34RPM;
-          if (sc.shift45RPM)                     $scope.shifter.shift45RPM = sc.shift45RPM;
-          if (sc.shift56RPM)                     $scope.shifter.shift56RPM = sc.shift56RPM;
-          if (sc.minThrottlePct !== undefined)   $scope.shifter.minThrottlePct = sc.minThrottlePct;
+          if (sc.enabled !== undefined)            $scope.shifter.enabled = !!sc.enabled;
+          if (sc.shift12RPM !== undefined)         $scope.shifter.shift12RPM = sc.shift12RPM;
+          if (sc.shift23RPM !== undefined)         $scope.shifter.shift23RPM = sc.shift23RPM;
+          if (sc.shift34RPM !== undefined)         $scope.shifter.shift34RPM = sc.shift34RPM;
+          if (sc.shift45RPM !== undefined)         $scope.shifter.shift45RPM = sc.shift45RPM;
+          if (sc.shift56RPM !== undefined)         $scope.shifter.shift56RPM = sc.shift56RPM;
+          if (sc.minThrottlePct !== undefined)     $scope.shifter.minThrottlePct = sc.minThrottlePct;
           if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
           _applyShifterConfig();
         }
@@ -1474,7 +1474,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         a.href   = URL.createObjectURL(blob);
         a.download = '4link_data_log_' + Date.now() + '.csv';
         a.click();
-        URL.revokeObjectURL(a.href);
+        setTimeout(function() { URL.revokeObjectURL(a.href); }, 100);
       };
 
       $scope.copyDebug = function() {
@@ -1554,6 +1554,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       });
 
       $scope.$on('$destroy', function() {
+        $timeout.cancel(_initCanvasesTimeout);
         unListenData();
         unListenLog();
         unListenShifter();
@@ -1735,13 +1736,13 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           if (d.config && !_shifterHasLoaded) {
             _shifterHasLoaded = true;
             var c = d.config;
-            if (c.enabled !== undefined) $scope.shifter.enabled = !!c.enabled;
-            if (c.shift12RPM) $scope.shifter.shift12RPM = c.shift12RPM;
-            if (c.shift23RPM) $scope.shifter.shift23RPM = c.shift23RPM;
-            if (c.shift34RPM) $scope.shifter.shift34RPM = c.shift34RPM;
-            if (c.shift45RPM) $scope.shifter.shift45RPM = c.shift45RPM;
-            if (c.shift56RPM) $scope.shifter.shift56RPM = c.shift56RPM;
-            if (c.minThrottlePct !== undefined) $scope.shifter.minThrottlePct = c.minThrottlePct;
+            if (c.enabled !== undefined)            $scope.shifter.enabled = !!c.enabled;
+            if (c.shift12RPM !== undefined)         $scope.shifter.shift12RPM = c.shift12RPM;
+            if (c.shift23RPM !== undefined)         $scope.shifter.shift23RPM = c.shift23RPM;
+            if (c.shift34RPM !== undefined)         $scope.shifter.shift34RPM = c.shift34RPM;
+            if (c.shift45RPM !== undefined)         $scope.shifter.shift45RPM = c.shift45RPM;
+            if (c.shift56RPM !== undefined)         $scope.shifter.shift56RPM = c.shift56RPM;
+            if (c.minThrottlePct !== undefined)     $scope.shifter.minThrottlePct = c.minThrottlePct;
             if (c.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = c.minShiftIntervalMs;
             _initShifterFills();
           }
@@ -2138,7 +2139,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
       });
 
-      $timeout(_initCanvases, 120);
+      var _initCanvasesTimeout = $timeout(_initCanvases, 120);
       $timeout(function() {
         bngApi.engineLua('if extensions and extensions.reload then extensions.reload("fourlinkWebApp") elseif extensions and extensions.load then extensions.load("fourlinkWebApp") end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.refresh then extensions.fourlinkWebApp.refresh() end');
         // Begär presets separat efter att Lua hunnit ladda

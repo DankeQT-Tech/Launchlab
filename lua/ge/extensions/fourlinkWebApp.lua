@@ -941,7 +941,7 @@ function M.setTuningVar(name, value)
   local cfg = playerVehicle.config
   if not cfg.vars then cfg.vars = {} end
   cfg.vars[name] = value
-  local veh = be:getPlayerVehicle(0)
+  local veh = be and be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
 end
 
@@ -959,7 +959,7 @@ function M.applyTuningVars(varsJson)
       cfg.vars[name] = value
     end
   end
-  local veh = be:getPlayerVehicle(0)
+  local veh = be and be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
   _respawnTCResendTimer = 0.5  -- vehicle Lua hinner initieras innan config skickas
 end
@@ -995,8 +995,8 @@ function M.startLog()
   triggerLogUpdate()
 end
 
-function M.stopLog()
-  stopLogForReason("manual")
+function M.stopLog(reason)
+  stopLogForReason(reason or "manual")
 end
 
 function M.pauseLog()

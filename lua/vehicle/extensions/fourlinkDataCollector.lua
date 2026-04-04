@@ -1933,7 +1933,7 @@ local function getTuningSnapshot(reason)
   return nil
 end
 
-local function getGForces()
+local function getGForces(basisHint)
   local gx = nil
 
   if electrics and electrics.values then
@@ -1959,7 +1959,7 @@ local function getGForces()
         local ax = (vel.x - _prevVel.x) / dt
         local ay = (vel.y - _prevVel.y) / dt
         local az = (vel.z - _prevVel.z) / dt
-        local basis = getVehicleBasis()
+        local basis = basisHint or getVehicleBasis()
         if basis and basis.fwd and not gx then
           gx = (ax * basis.fwd.x + ay * basis.fwd.y + az * basis.fwd.z) / 9.81
         end
@@ -2098,8 +2098,10 @@ local function getLiveNodePositions()
       addUnique(candidates, nameToCid[lower], seen)
       addUnique(candidates, nameToIdx[name], seen)
       addUnique(candidates, nameToIdx[lower], seen)
-      local fb = fallbackCandidatesFor(name)
-      for i = 1, #fb do addUnique(candidates, fb[i], seen) end
+      if #candidates == 0 then
+        local fb = fallbackCandidatesFor(name)
+        for i = 1, #fb do addUnique(candidates, fb[i], seen) end
+      end
 
       local p = nil
       for i = 1, #candidates do
@@ -2278,7 +2280,7 @@ function M.tryCollectNow(reason)
       local gearIndex = getGearIndex()
       local driveshaftRpm, driveshaftRpmSource = getDriveshaftRpm()
       local converterSlipPct = getConverterSlipPct()
-      local gLong = getGForces()
+      local gLong = getGForces(basis)
       local brakeInput = getBrakeValue()
       local throttleInput, throttleSource = getThrottleValue()
       local rideHeightFrontM, rideHeightRearM, rideHeightFrontNode, rideHeightRearNode = getWheelArchHeightFrontRearM(
@@ -2679,7 +2681,7 @@ local function _tcUpdate(dt)
     pid.cutTarget   = 0
     state.atcActive = false
     state.awlActive = false
-    state.cutPct    = 0
+    state.cutPct    = pid.cutActual * 100
     -- fall through to telemetry send (slipPct already set above)
   else
 
