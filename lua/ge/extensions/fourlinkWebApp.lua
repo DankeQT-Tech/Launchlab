@@ -257,6 +257,12 @@ M.savePresetsJson = function(jsonStr)
   _presetsDirty = true
 end
 
+M.requestPresets = function()
+  -- Anropas av UI vid app-start för att få presets skickade även om dirty redan konsumerats
+  _tunePresets = nil  -- tvinga omladd från fil
+  _presetsDirty = true
+end
+
 local function getTuningVars()
   local ok, playerVehicle = pcall(function()
     return core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
@@ -753,6 +759,13 @@ requestSuspensionBeamDetect = function(force)
 end
 
 -- ─── Packet handlers (broadcast from fourlinkDataCollector via extensions.hook) ──
+-- TC state forwarded from vehicle extension → UI
+local lastTCState = nil
+function M.on4linkTCState(data)
+  if type(data) ~= "table" then return end
+  lastTCState = data
+end
+
 function M.on4linkDataCollected(data)
   if type(data) ~= "table" then return end
   data.nodes   = data.nodes   or {}
@@ -819,6 +832,10 @@ end
 function M.on4linkBarBeamDetect() end  -- handled by the collector side
 
 -- ─── Main loop ───────────────────────────────────────────────────────────────
+-- TC-config sparas för att återskickas efter veh:respawn() i applyTuningVars
+local _lastTCConfig = nil
+local _respawnTCResendTimer = nil
+
 function M.onResetGameplay(playerID)
   if logState.stopOnMissionRestart then
     stopLogForReason("reset_gameplay")
@@ -847,6 +864,23 @@ function M.onUpdate(dt)
     forceRefresh = false
   end
 
+  -- Återskicka TC-config efter respawn (vehicle Lua hinner ladda innan timern löper ut)
+  if _respawnTCResendTimer then
+    _respawnTCResendTimer = _respawnTCResendTimer - (dt or 0)
+    if _respawnTCResendTimer <= 0 then
+      _respawnTCResendTimer = nil
+      if _lastTCConfig then
+        local veh = be and be:getPlayerVehicle(0)
+        if veh then
+          be:queueObjectLua(veh:getID(), string.format(
+            'if extensions and extensions.fourlinkDataCollector and extensions.fourlinkDataCollector.setTractionConfig then extensions.fourlinkDataCollector.setTractionConfig(%q) end',
+            _lastTCConfig
+          ))
+        end
+      end
+    end
+  end
+
   -- guihooks bridge: always in its own pcall, isolated from logic errors above
   _uiSendTimer = _uiSendTimer + (dt or 0)
   if _uiSendTimer >= _uiSendInterval then
@@ -860,6 +894,9 @@ function M.onUpdate(dt)
       local payload = {}
       for k, v in pairs(base) do payload[k] = v end
       payload.tuningVars = lastTuningVars  -- always present if vehicle has vars
+      payload.tc = lastTCState            -- traction control live state
+      local p = _presetsPayload()
+      if p then payload.presets = p end  -- bara skickat när dirty (efter reload/save)
       pcall(guihooks.trigger, "FourLinkUpdate", payload)
     end
   end
@@ -924,6 +961,20 @@ function M.applyTuningVars(varsJson)
   end
   local veh = be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
+  _respawnTCResendTimer = 0.5  -- vehicle Lua hinner initieras innan config skickas
+end
+
+-- Send traction control config to vehicle extension
+function M.setTractionConfig(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  _lastTCConfig = jsonStr  -- spara för återanvändning efter respawn
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  local vehId = veh:getID()
+  be:queueObjectLua(vehId, string.format(
+    'if extensions and extensions.fourlinkDataCollector and extensions.fourlinkDataCollector.setTractionConfig then extensions.fourlinkDataCollector.setTractionConfig(%q) end',
+    jsonStr
+  ))
 end
 
 function M.reloadApp()

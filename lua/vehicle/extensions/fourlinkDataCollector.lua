@@ -1345,19 +1345,21 @@ local function getWheelArchHeightFrontRearM(basis, origin, nodesWorld, side)
 end
 
 local function getVehicleSpeedMS()
+  -- Body velocity is the ground-truth reference for slip ratio (NOT wheel-derived speed).
+  -- Using wheel speed here would corrupt ATC slip detection on RWD vehicles (rear > front = false slip).
   if obj and obj.getVelocity then
     local v = obj:getVelocity()
-    if v and v.x then
+    if v ~= nil and type(v.x) == "number" then
       return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
     end
   end
   if obj and obj.getVelocityVector then
     local v = obj:getVelocityVector()
-    if v and v.x then
+    if v ~= nil and type(v.x) == "number" then
       return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
     end
   end
-  return nil
+  return 0
 end
 
 -- Boost key cache: the active electrics key for boost rarely changes during a session.
@@ -2416,7 +2418,425 @@ function M.onExtensionLoaded()
   M.tryCollectNow("init")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════
+-- TRACTION CONTROL SYSTEM  (Anti-Spin + Anti-Wheelie)
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- Config — written by M.setTractionConfig() from GE/UI
+local _tc = {
+  cfg = {
+    -- Anti-Spin
+    atcEnabled      = false,
+    atcTargetSlip   = 0.10,   -- target rear slip ratio (0.10 = 10%)
+    atcAggression   = 0.7,    -- PID proportional gain multiplier 0–1
+    atcMinSpeedMps  = 3.0,    -- don't engage below this speed
+    atcCutStyle     = "pid",  -- "pid" | "stepped"
+
+    -- Anti-Wheelie
+    awlEnabled      = false,
+    awlMethod       = "both", -- "pitch" | "wheeldown" | "both"
+    awlTargetDeg    = 1.5,    -- pitch angle that triggers (degrees nose-up)
+    awlAggression   = 0.8,
+    awlMinSpeedMps  = 10.0,
+
+    -- Recovery / response
+    recoveryRate    = 3.0,    -- throttle recovery speed (units/s when releasing cut)
+    attackRate      = 12.0,   -- cut attack speed (units/s when increasing cut)
+  },
+
+  -- PID state
+  pid = {
+    integral      = 0,
+    prevError     = 0,
+    derivFiltered = 0,  -- EMA-filtered derivative (reduces sensor noise)
+    cutTarget     = 0,  -- desired cut 0..1
+    cutActual     = 0,  -- smoothed actual cut applied
+  },
+
+  -- Wheel classification cache (rebuilt when wheel count changes)
+  wheelCache = {
+    frontIdx    = {},
+    rearIdx     = {},
+    built       = false,
+    count       = 0,
+  },
+
+  -- Live state sent to UI
+  state = {
+    atcActive      = false,
+    awlActive      = false,
+    slipPct        = 0,
+    cutPct         = 0,
+    pitchDeg       = 0,
+    frontDown      = true,
+    rearDown       = true,
+    speedMps       = 0,
+    error          = nil,
+  },
+
+  -- Telemetry timer
+  sendTimer = 0,
+  SEND_INTERVAL = 1 / 10,  -- 10 Hz to UI
+  ticks = 0,  -- increments every frame to confirm _tcUpdate is running
+}
+
+-- Build front/rear wheel index lists from position relative to CoG
+local function _tcBuildWheelCache()
+  if not (wheels and type(wheels.wheels) == "table") then return end
+  local ww = wheels.wheels
+  -- Use pairs() to iterate all wheel entries regardless of indexing scheme.
+  -- BeamNG vehicleController.lua uses the same pattern: for _, wi in pairs(wheels.wheels).
+  -- Count actual entries for cache-invalidation guard.
+  local wCount = (wheels.wheelCount or 0)
+  if wCount == _tc.wheelCache.count and _tc.wheelCache.built then return end
+
+  local refId = (obj and obj.getRefNodeId) and obj:getRefNodeId() or nil
+  local refW  = (refId and obj and obj.getNodePosition) and obj:getNodePosition(refId) or nil
+
+  local front, rear = {}, {}
+
+  -- Try name-based bucketing first (FL/FR/RL/RR)
+  local nameBased = false
+  for k, w in pairs(ww) do
+    if type(w) == "table" then
+      local name = (_wheelName and _wheelName(w)) or ""
+      local axle = (_inferAxleFromName and _inferAxleFromName(name)) or nil
+      if axle then
+        nameBased = true
+        if axle == "front" then front[#front+1] = k else rear[#rear+1] = k end
+      end
+    end
+  end
+
+  -- Fallback: split by hub-node Y position (front = higher Y in BeamNG local coords)
+  if not nameBased and refW then
+    local fwd = nil
+    if obj and obj.getDirectionVector then fwd = obj:getDirectionVector() end
+    local entries = {}
+    for k, w in pairs(ww) do
+      if type(w) == "table" then
+        local nid = _hubNodeId and _hubNodeId(w) or nil
+        if nid and obj and obj.getNodePosition then
+          local p = obj:getNodePosition(nid)
+          if p and fwd then
+            local proj = (p.x - refW.x) * fwd.x + (p.y - refW.y) * fwd.y + (p.z - refW.z) * fwd.z
+            entries[#entries+1] = { idx = k, proj = proj }
+          end
+        end
+      end
+    end
+    table.sort(entries, function(a, b) return a.proj > b.proj end)
+    -- Top half = front, bottom half = rear
+    local half = math.floor(#entries / 2)
+    for i, e in ipairs(entries) do
+      if i <= half then front[#front+1] = e.idx else rear[#rear+1] = e.idx end
+    end
+  end
+
+  -- If still empty, treat all as rear (AWL wheel-lift will be disabled since frontIdx empty)
+  if #front == 0 and #rear == 0 then
+    for k, w in pairs(ww) do
+      if type(w) == "table" then rear[#rear+1] = k end
+    end
+  elseif #front == 0 and #rear > 0 then
+    -- Can't distinguish front/rear — leave frontIdx empty (AWL uses pitch-only)
+  elseif #rear == 0 then
+    rear = front; front = {}
+  end
+
+  _tc.wheelCache.frontIdx = front
+  _tc.wheelCache.rearIdx  = rear
+  _tc.wheelCache.built    = true
+  _tc.wheelCache.count    = wCount
+end
+
+-- Check if any wheel in group is down (contact with ground)
+local function _tcAnyWheelDown(indices)
+  if not (wheels and wheels.wheels) then return true end
+  -- Empty list = no data, assume grounded (safe default)
+  if not indices or #indices == 0 then return true end
+  local ww = wheels.wheels
+  for _, i in ipairs(indices) do
+    local w = ww[i]
+    if w then
+      -- BeamNG's own ground-contact check (vehicleController.lua line 339):
+      -- contactMaterialID1 is -1 when in air, >= 0 when touching any surface.
+      -- contactDepth is NOT reliable (often 0 even on ground on hard surfaces).
+      -- downForce uses a smoother and stays > 0 briefly after leaving ground — don't use.
+      if type(w.contactMaterialID1) == "number" and w.contactMaterialID1 >= 0 then return true end
+    end
+  end
+  return false
+end
+
+-- Get vehicle pitch angle in degrees (positive = nose up)
+local function _tcGetPitchDeg()
+  -- Forward vector approach: fwd.z is sin(pitch) in BeamNG world space
+  if obj and obj.getDirectionVector then
+    local fwd = obj:getDirectionVector()
+    if fwd and type(fwd.z) == "number" then
+      local sinp = math.max(-1.0, math.min(1.0, fwd.z))
+      return math.deg(math.asin(sinp))
+    end
+  end
+  -- Quaternion fallback (guard against missing fields)
+  if obj and obj.getRotation then
+    local q = obj:getRotation()
+    if q and type(q.w) == "number" and type(q.x) == "number" then
+      local sinp = 2.0 * (q.w * q.y - q.z * q.x)
+      sinp = math.max(-1.0, math.min(1.0, sinp))
+      return math.deg(math.asin(sinp))
+    end
+  end
+  return 0
+end
+
+-- BEKRÄFTAT från BeamNG källkod (combustionEngine.lua rad 733):
+-- Motorn läser: electrics.values[device.electricsThrottleName] (default = "throttle")
+-- input.updateGFX sätter electrics.values.throttle = driver_pedal varje frame.
+-- Vår extension's updateGFX körs EFTER input.updateGFX — vi kan skriva
+-- electrics.values.throttle direkt och det är vad motorn läser i physics-ticken.
+local _TC_MAX_CUT = 0.75
+local _tcPhysTicks = 0
+local _tcCutActual  = 0   -- cut-fraction, sätts av _tcApplyCut
+local _tcDriverPedal = 0  -- förarens pedal, samplas FÖRE cut i _tcUpdate
+
+local function _tcApplyCut(cutFraction)
+  _tcCutActual = cutFraction
+  if cutFraction <= 0.002 then return end
+  local reduced = _tcDriverPedal * (1.0 - math.min(cutFraction, _TC_MAX_CUT))
+  -- Skriv till electrics.values.throttle — DETTA är vad combustionEngine läser.
+  -- Görs i updateGFX-kontexten, efter input.updateGFX har satt driver-värdet.
+  if electrics and electrics.values then
+    electrics.values.throttle = math.min(electrics.values.throttle or _tcDriverPedal, reduced)
+  end
+end
+
+-- Main TC update — called every frame from updateGFX
+local function _tcUpdate(dt)
+  -- Sampla förarens ORÖRDA pedal från electrics.values.throttle_input.
+  -- BeamNG skriver throttle_input varje frame i input.updateGFX (via inputNameCache).
+  -- Vi skriver aldrig till throttle_input — bara till throttle — så detta är alltid
+  -- förarens faktiska hw-pedal oavsett om vår cut råkar ha ändrat throttle eller input.throttle.
+  _tcDriverPedal = (electrics and electrics.values and electrics.values.throttle_input) or
+                   (input and input.throttle) or 0
+
+  local cfg   = _tc.cfg
+  local pid   = _tc.pid
+  local state = _tc.state
+
+  _tc.ticks = (_tc.ticks or 0) + 1
+
+  -- ── Always update sensor readings ─────────────────────────────────────────
+  _tcBuildWheelCache()
+
+  local speedMps = getVehicleSpeedMS() or 0
+  state.speedMps = speedMps
+
+  local frontDown = _tcAnyWheelDown(_tc.wheelCache.frontIdx)
+  local rearDown  = _tcAnyWheelDown(_tc.wheelCache.rearIdx)
+  state.frontDown = frontDown
+  state.rearDown  = rearDown
+
+  local pitchDeg = _tcGetPitchDeg()
+  state.pitchDeg = pitchDeg
+
+  -- ── Compute slip ratio regardless of enabled state (live sensor, always shown in UI) ─
+  -- Use w.lastSlip: BeamNG's own longitudinal slip velocity (m/s) from the physics engine.
+  -- This is set every GFX frame via getSlipVelEnergyDownPeakForceDepthMats() and has no
+  -- radius calibration error. Dividing by vehicle speed gives a proper slip ratio.
+  local rawSlipPct = 0
+  if speedMps > 0.5 and wheels and wheels.wheels then
+    local ww = wheels.wheels
+    local sumSlip, n = 0, 0
+    for _, i in ipairs(_tc.wheelCache.rearIdx) do
+      local w = ww[i]
+      if w and type(w.lastSlip) == "number" then
+        -- lastSlip is already signed (positive = spinning faster than ground)
+        local s = w.lastSlip
+        if s > 0 then sumSlip = sumSlip + s end
+        n = n + 1
+      end
+    end
+    if n > 0 then
+      local avgSlipMps = sumSlip / n
+      local slipRaw = avgSlipMps / speedMps
+      -- 1% dead-band for any residual sensor noise
+      slipRaw = slipRaw - 0.01
+      if slipRaw < 0 then slipRaw = 0 end
+      rawSlipPct = slipRaw * 100
+    end
+  end
+  state.slipPct = rawSlipPct
+
+  -- ── Short-circuit when both systems off ───────────────────────────────────
+  if not cfg.atcEnabled and not cfg.awlEnabled then
+    if pid.cutActual > 0 then
+      pid.cutActual = math.max(0, pid.cutActual - cfg.recoveryRate * dt)
+    end
+    -- Always call _tcApplyCut so override is explicitly released when decay reaches 0.
+    _tcApplyCut(pid.cutActual)
+    pid.cutTarget   = 0
+    state.atcActive = false
+    state.awlActive = false
+    state.cutPct    = 0
+    -- fall through to telemetry send (slipPct already set above)
+  else
+
+    -- ── Anti-Spin ────────────────────────────────────────────────────────────
+    local atcCutWanted = 0
+    if cfg.atcEnabled and speedMps >= cfg.atcMinSpeedMps then
+      local slip = rawSlipPct / 100
+      state.slipPct = rawSlipPct
+
+      local slipError = slip - cfg.atcTargetSlip
+      if slipError > 0 then
+        if cfg.atcCutStyle == "stepped" then
+          atcCutWanted = math.min(1.0, slipError * 5.0 * cfg.atcAggression)
+        else
+          local Kp = 1.5 * cfg.atcAggression
+          local Ki = 0.3 * cfg.atcAggression
+          local Kd = 0.05
+          -- Clamp prevError to current error on first run to avoid derivative spike.
+          if pid.prevError == 0 then pid.prevError = slipError end
+          pid.integral = math.max(-0.5, math.min(0.5, pid.integral + slipError * dt))
+          local rawDeriv = (slipError - pid.prevError) / (dt > 0 and dt or 0.016)
+          -- EMA low-pass filter on derivative: dampens sensor noise without losing response.
+          pid.derivFiltered = 0.3 * rawDeriv + 0.7 * pid.derivFiltered
+          pid.prevError = slipError
+          atcCutWanted  = math.max(0, math.min(1.0, Kp * slipError + Ki * pid.integral + Kd * pid.derivFiltered))
+        end
+        state.atcActive = true
+      else
+        pid.integral      = 0
+        pid.prevError     = 0
+        pid.derivFiltered = 0
+        state.atcActive   = false
+      end
+    else
+      state.atcActive = false
+    end
+
+    -- ── Anti-Wheelie ─────────────────────────────────────────────────────────
+    local awlCutWanted = 0
+    if cfg.awlEnabled and speedMps >= cfg.awlMinSpeedMps then
+      local triggerPitch = pitchDeg > cfg.awlTargetDeg
+      -- Wheel-lift trigger: bara om vi faktiskt har front-hjul indexerade
+      local hasFrontWheels = #_tc.wheelCache.frontIdx > 0
+      local triggerLift  = hasFrontWheels and
+                           (cfg.awlMethod == "both" or cfg.awlMethod == "wheeldown") and
+                           (not frontDown)
+      local triggerAngle = (cfg.awlMethod == "both" or cfg.awlMethod == "pitch") and triggerPitch
+
+      if triggerLift or triggerAngle then
+        local excess = 0
+        if triggerLift then
+          -- Base 0.6 + pitch-proportional increase, both scaled by aggression.
+          -- Previously: 0.6 was outside the aggression multiply → 60% cut even at low aggression. Fixed.
+          excess = (0.6 + (pitchDeg - cfg.awlTargetDeg) * 0.04) * cfg.awlAggression
+        else
+          excess = (pitchDeg - cfg.awlTargetDeg) * 0.06 * cfg.awlAggression
+        end
+        awlCutWanted = math.max(0, math.min(1.0, excess))
+        state.awlActive = true
+      else
+        state.awlActive = false
+      end
+    else
+      state.awlActive = false
+    end
+
+    -- ── Combine, slew, apply ──────────────────────────────────────────────────
+    pid.cutTarget = math.max(atcCutWanted, awlCutWanted)
+    if pid.cutTarget > pid.cutActual then
+      pid.cutActual = math.min(pid.cutTarget, pid.cutActual + cfg.attackRate * dt)
+    else
+      pid.cutActual = math.max(pid.cutTarget, pid.cutActual - cfg.recoveryRate * dt)
+    end
+    state.cutPct = pid.cutActual * 100
+    -- Always call _tcApplyCut so cut=0 explicitly releases the override.
+    _tcApplyCut(pid.cutActual)
+
+  end -- if disabled
+
+  -- ── Send state to GE ~10 Hz (always, so UI gets live sensor data) ─────────
+  _tc.sendTimer = (_tc.sendTimer or 0) + dt
+  if _tc.sendTimer >= _tc.SEND_INTERVAL then
+    _tc.sendTimer = 0
+    sendToGE("on4linkTCState", {
+      atcActive  = state.atcActive,
+      awlActive  = state.awlActive,
+      slipPct    = math.floor(state.slipPct * 10 + 0.5) / 10,
+      cutPct     = math.floor(state.cutPct * 10 + 0.5) / 10,
+      cutTarget  = math.floor((_tc.pid.cutTarget or 0) * 100 + 0.5),
+      pitchDeg   = math.floor(state.pitchDeg * 100 + 0.5) / 100,
+      frontDown  = state.frontDown,
+      rearDown   = state.rearDown,
+      speedMps   = math.floor(state.speedMps * 10 + 0.5) / 10,
+      snapPedal  = math.floor(((electrics and electrics.values and electrics.values.throttle_input) or 0) * 100 + 0.5),
+      physTicks  = _tcPhysTicks,
+      ticks      = _tc.ticks,
+      err        = state.error,
+    })
+  end
+end
+
+-- Public API: receive config from GE
+function M.setTractionConfig(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  local ok, data = pcall(jsonDecode, jsonStr)
+  if not ok or type(data) ~= "table" then return end
+  local c = _tc.cfg
+  local wasAtcEnabled = c.atcEnabled
+  if data.atcEnabled      ~= nil then c.atcEnabled     = not not data.atcEnabled end
+  if data.atcTargetSlip   ~= nil then c.atcTargetSlip  = math.max(0.01, math.min(0.8, tonumber(data.atcTargetSlip) or c.atcTargetSlip)) end
+  if data.atcAggression   ~= nil then c.atcAggression  = math.max(0.0,  math.min(1.0, tonumber(data.atcAggression) or c.atcAggression)) end
+  if data.atcMinSpeedMps  ~= nil then c.atcMinSpeedMps = math.max(0.0,  tonumber(data.atcMinSpeedMps) or c.atcMinSpeedMps) end
+  if data.atcCutStyle     ~= nil then c.atcCutStyle    = (data.atcCutStyle == "stepped") and "stepped" or "pid" end
+  if data.awlEnabled      ~= nil then c.awlEnabled     = not not data.awlEnabled end
+  if data.awlMethod       ~= nil then c.awlMethod      = (data.awlMethod == "pitch" or data.awlMethod == "wheeldown") and data.awlMethod or "both" end
+  if data.awlTargetDeg    ~= nil then c.awlTargetDeg   = math.max(0.1,  math.min(30.0, tonumber(data.awlTargetDeg) or c.awlTargetDeg)) end
+  if data.awlAggression   ~= nil then c.awlAggression  = math.max(0.0,  math.min(1.0, tonumber(data.awlAggression) or c.awlAggression)) end
+  if data.awlMinSpeedMps  ~= nil then c.awlMinSpeedMps = math.max(0.0,  tonumber(data.awlMinSpeedMps) or c.awlMinSpeedMps) end
+  if data.recoveryRate    ~= nil then c.recoveryRate   = math.max(0.1,  math.min(20.0, tonumber(data.recoveryRate) or c.recoveryRate)) end
+  if data.attackRate      ~= nil then c.attackRate     = math.max(1.0,  math.min(50.0, tonumber(data.attackRate)   or c.attackRate))   end
+  -- Reset PID only when ATC transitions from disabled → enabled.
+  -- Slider changes while TC is running must NOT touch PID state:
+  -- resetting integral/derivFiltered mid-burn causes cut to drop to 0 if slip
+  -- happens to be at or below target at that moment (TC deactivation path fires).
+  -- Off → On naturally resets PID here, which is the correct clean-start behavior.
+  if not wasAtcEnabled and c.atcEnabled then
+    _tc.pid.integral      = 0
+    _tc.pid.prevError     = 0
+    _tc.pid.derivFiltered = 0
+  end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+
+function M.update(dt)
+  -- electrics.values.throttle sätts varje GFX-frame av input.updateGFX.
+  -- Det värdet kvarstår för alla physics sub-steps (läses varje updateTorque-anrop).
+  -- Vi behöver inte upprepa skrivningen per physics-tick — allt görs i updateGFX.
+  _tcPhysTicks = _tcPhysTicks + 1
+end
+
 function M.updateGFX(dt)
+  -- ── Traction Control System — körs FÖRST så att electrics.values.throttle
+  --    redan är reducerat när tryCollectNow snappar throttle-värdet nedan ──
+  local tcOk, tcErr = pcall(_tcUpdate, dt)
+  if not tcOk then
+    _tc.state.error = tostring(tcErr)
+    -- On error, ensure no cut is held (input.throttle untouched = driver's pedal)
+    sendToGE("on4linkTCState", {
+      ticks = _tc.ticks or 0,
+      err   = _tc.state.error,
+      speedMps = 0, slipPct = 0, cutPct = 0, pitchDeg = 0,
+      frontDown = true, rearDown = true,
+      atcActive = false, awlActive = false,
+    })
+  end
+
   local ok, err = pcall(function()
       local now = os.clock() or 0
       if (now - (collectTimer or 0)) < COLLECT_INTERVAL then return end
@@ -2426,7 +2846,6 @@ function M.updateGFX(dt)
   if not ok then
     reportCollectorError('updateGFX', err)
   end
-
 end
 
 -- Enable/disable heavy debug fields in the packet.

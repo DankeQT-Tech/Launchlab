@@ -467,19 +467,20 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         // Assign each group a superCat based on its heading text
         var _groupSuperCat = function(grp) {
           var h = ((grp.paired ? (grp.left && grp.left.heading) : grp.heading) || '').toUpperCase();
-          if (/ENGINE|TIMING/.test(h))                                       return 'engine';
+          if (/ENGINE|TIMING|NITROUS|NOS|PROCHARGER/.test(h))                return 'engine';
           if (/DRIVETRAIN|SLIPPER|TRANSMISSION|CONVERTER|DIFFERENTIAL|DIFF\b/.test(h))           return 'drivetrain';
           if (/SUSPENSION|WHEEL|CHASSI|AXLE|4.LINK/.test(h))                return 'suspension';
           return 'general';
         };
-        var _scOrder = ['engine', 'drivetrain', 'suspension', 'general'];
+        var _scOrder = ['engine', 'drivetrain', 'suspension', 'general', 'tc'];
         var _scMeta  = {
           engine:     { label: 'Engine',     icon: '\u26A1' },  // ⚡
           drivetrain: { label: 'Drivetrain', icon: '\u25B2' },  // ▲
           suspension: { label: 'Suspension', icon: '\u25C6' },  // ◆
-          general:    { label: 'General',    icon: '\u25C7' }   // ◇
+          general:    { label: 'General',    icon: '\u25C7' },  // ◇
+          tc:         { label: 'Traction',   icon: '\u25CE' }   // ◎
         };
-        var scMap = { engine: [], drivetrain: [], suspension: [], general: [] };
+        var scMap = { engine: [], drivetrain: [], suspension: [], general: [], tc: [] };
         for (var si = 0; si < groups.length; si++) {
           scMap[_groupSuperCat(groups[si])].push(groups[si]);
         }
@@ -503,6 +504,10 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           });
         }
         $scope.tuneSuperCats = newSuperCats;
+        // Auto-select first non-empty super-cat tab
+        var _firstSc = newSuperCats[0];
+        for (var si = 0; si < newSuperCats.length; si++) { if (newSuperCats[si].groups.length) { _firstSc = newSuperCats[si]; break; } }
+        if (_firstSc) $scope.tuneSuperCatActive = _firstSc.id;
         // ────────────────────────────────────────────────────────────────
 
         // Set slider min/max/value as JS properties after DOM renders
@@ -687,6 +692,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           if (_presetOriginals && _presetOriginals[k] !== undefined) _presetOriginals[k] = out[k];
           if (_tuneOriginals[k] !== undefined) _tuneOriginals[k] = out[k];
         }
+        // Spara alltid senaste TC-config i GE innan respawn så att timern kan skicka om den
+        _sendTCConfig();
         bngApi.engineLua(
           'extensions.fourlinkWebApp.applyTuningVars(\'' +
           JSON.stringify(out).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
@@ -749,12 +756,14 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       };
 
       $scope.activePresetName = ''; // name of last loaded preset (shown on Reset button)
-      $scope.tuneSuperCatCollapsed = { engine: true, drivetrain: true, suspension: true, general: true };
+      $scope.tuneSuperCatActive = 'engine';
+      $scope.setTuneSuperCat = function(id) { $scope.tuneSuperCatActive = id; };
       $scope.tuneSuperCats = [
         { id: 'engine',     label: 'Engine',     icon: '\u26A1', groups: [] },
         { id: 'drivetrain', label: 'Drivetrain', icon: '\u25B2', groups: [] },
         { id: 'suspension', label: 'Suspension', icon: '\u25C6', groups: [] },
-        { id: 'general',    label: 'General',    icon: '\u25C7', groups: [] }
+        { id: 'general',    label: 'General',    icon: '\u25C7', groups: [] },
+        { id: 'tc',         label: 'Traction',   icon: '\u25CE', groups: [] }
       ];
 
       // Returns true if tv.val differs from the last loaded preset (or default if no preset)
@@ -784,9 +793,11 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         var name = ($scope.presetName || '').trim();
         if (!name) return;
         var vals = {};
-        for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
-          var vars = _tuneGroupVars($scope.tuneGroups[gi]);
-          for (var vi = 0; vi < vars.length; vi++) vals[vars[vi].name] = vars[vi].val;
+        if ($scope.tuneGroups && $scope.tuneGroups.length) {
+          for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
+            var vars = _tuneGroupVars($scope.tuneGroups[gi]);
+            for (var vi = 0; vi < vars.length; vi++) vals[vars[vi].name] = vars[vi].val;
+          }
         }
         var s = $scope.shifter;
         var shifterSnap = {
@@ -799,11 +810,26 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           minThrottlePct: s.minThrottlePct,
           minShiftIntervalMs: s.minShiftIntervalMs
         };
+        var t = $scope.tc;
+        var tcSnap = {
+          atcEnabled:      t.atcEnabled,
+          atcTargetSlip:   t.atcTargetSlip,
+          atcAggression:   t.atcAggression,
+          atcMinSpeedKph:  t.atcMinSpeedKph,
+          atcCutStyle:     t.atcCutStyle,
+          awlEnabled:      t.awlEnabled,
+          awlMethod:       t.awlMethod,
+          awlTargetDeg:    t.awlTargetDeg,
+          awlAggression:   t.awlAggression,
+          awlMinSpeedKph:  t.awlMinSpeedKph,
+          recoveryRate:    t.recoveryRate,
+          attackRate:      t.attackRate,
+        };
         var list = $scope.presets.slice();
         for (var i = 0; i < list.length; i++) {
-          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
+          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; list[i].tc = tcSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
         }
-        list.push({ name: name, vals: vals, shifter: shifterSnap });
+        list.push({ name: name, vals: vals, shifter: shifterSnap, tc: tcSnap });
         $scope.presets = list;
         _persistPresets();
         $scope.presetName = '';
@@ -840,6 +866,23 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           if (sc.minThrottlePct !== undefined)   $scope.shifter.minThrottlePct = sc.minThrottlePct;
           if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
           _applyShifterConfig();
+        }
+        // Load TC settings if present
+        if (preset.tc) {
+          var tc = preset.tc;
+          if (tc.atcEnabled      !== undefined) $scope.tc.atcEnabled      = !!tc.atcEnabled;
+          if (tc.atcTargetSlip   !== undefined) $scope.tc.atcTargetSlip   = +tc.atcTargetSlip;
+          if (tc.atcAggression   !== undefined) $scope.tc.atcAggression   = +tc.atcAggression;
+          if (tc.atcMinSpeedKph  !== undefined) $scope.tc.atcMinSpeedKph  = +tc.atcMinSpeedKph;
+          if (tc.atcCutStyle     !== undefined) $scope.tc.atcCutStyle     = tc.atcCutStyle;
+          if (tc.awlEnabled      !== undefined) $scope.tc.awlEnabled      = !!tc.awlEnabled;
+          if (tc.awlMethod       !== undefined) $scope.tc.awlMethod       = tc.awlMethod;
+          if (tc.awlTargetDeg    !== undefined) $scope.tc.awlTargetDeg    = +tc.awlTargetDeg;
+          if (tc.awlAggression   !== undefined) $scope.tc.awlAggression   = +tc.awlAggression;
+          if (tc.awlMinSpeedKph  !== undefined) $scope.tc.awlMinSpeedKph  = +tc.awlMinSpeedKph;
+          if (tc.recoveryRate    !== undefined) $scope.tc.recoveryRate    = +tc.recoveryRate;
+          if (tc.attackRate      !== undefined) $scope.tc.attackRate      = +tc.attackRate;
+          _sendTCConfig();
         }
         setTimeout(function() {
           var sliders = document.querySelectorAll('.fl-tune-slider');
@@ -1460,6 +1503,23 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               _refreshTuneValues(d.tuningVars);
             }
           }
+          // TC live state piggybacked on the main packet
+          if (d.tc) {
+            var t = d.tc;
+            $scope.tc.atcActive  = !!t.atcActive;
+            $scope.tc.awlActive  = !!t.awlActive;
+            $scope.tc.slipPct    = t.slipPct  || 0;
+            $scope.tc.cutPct     = t.cutPct   || 0;
+            $scope.tc.pitchDeg   = t.pitchDeg || 0;
+            $scope.tc.frontDown  = t.frontDown !== false;
+            $scope.tc.rearDown   = t.rearDown  !== false;
+            $scope.tc.speedKph   = Math.round((t.speedMps || 0) * 3.6 * 10) / 10;
+            $scope.tc.snapPedal  = t.snapPedal != null ? t.snapPedal : $scope.tc.snapPedal;
+            $scope.tc.physTicks  = t.physTicks != null ? t.physTicks : $scope.tc.physTicks;
+            $scope.tc.cutTarget  = t.cutTarget != null ? t.cutTarget : 0;
+            $scope.tc.ticks      = t.ticks || 0;
+            $scope.tc.err        = t.err || null;
+          }
         });
       });
 
@@ -1497,6 +1557,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         unListenData();
         unListenLog();
         unListenShifter();
+        unListenTC();
         if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
         if (_geomView.detach) _geomView.detach();
         if (_logPlotView.detach) _logPlotView.detach();
@@ -1506,6 +1567,92 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
 
       // ─────────────────────────────────────────────
       // AIR SHIFTER  (integrated from separate mod)
+      // ─────────────────────────────────────────────
+      // TRACTION CONTROL
+      // ─────────────────────────────────────────────
+      $scope.tc = {
+        // Config (bound to UI sliders/toggles)
+        atcEnabled:     false,
+        atcTargetSlip:  10,    // percent
+        atcAggression:  70,    // percent → 0.7
+        atcMinSpeedKph: 10,
+        atcCutStyle:    'pid',
+        awlEnabled:     false,
+        awlMethod:      'both',
+        awlTargetDeg:   1.5,
+        awlAggression:  80,
+        awlMinSpeedKph: 36,
+        recoveryRate:   3.0,
+        attackRate:     12,
+        // Live state (from FourLinkTCState)
+        atcActive:   false,
+        awlActive:   false,
+        slipPct:     0,
+        cutPct:      0,
+        pitchDeg:    0,
+        frontDown:   true,
+        rearDown:    true,
+        speedKph:    0,
+        snapPedal:   0,
+        physTicks:   0,
+        cutTarget:   0,
+        // Debug
+        ticks:       0,
+        err:         null,
+      };
+
+      var _sendTCConfig = function() {
+        var t = $scope.tc;
+        var cfg = {
+          atcEnabled:     t.atcEnabled,
+          atcTargetSlip:  t.atcTargetSlip / 100,
+          atcAggression:  t.atcAggression / 100,
+          atcMinSpeedMps: t.atcMinSpeedKph / 3.6,
+          atcCutStyle:    t.atcCutStyle,
+          awlEnabled:     t.awlEnabled,
+          awlMethod:      t.awlMethod,
+          awlTargetDeg:   t.awlTargetDeg,
+          awlAggression:  t.awlAggression / 100,
+          awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
+          recoveryRate:   t.recoveryRate,
+          attackRate:     t.attackRate,
+        };
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.setTractionConfig(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+
+      $scope.applyTCConfig = _sendTCConfig;
+
+      // applyTCTuning: skickar BARA tuning-parametrar, aldrig atcEnabled/awlEnabled.
+      // Används av sliders/dropdowns så att en slider-rörelse aldrig kan stänga av TC.
+      var _sendTCTuning = function() {
+        var t = $scope.tc;
+        var cfg = {
+          atcTargetSlip:  t.atcTargetSlip / 100,
+          atcAggression:  t.atcAggression / 100,
+          atcMinSpeedMps: t.atcMinSpeedKph / 3.6,
+          atcCutStyle:    t.atcCutStyle,
+          awlMethod:      t.awlMethod,
+          awlTargetDeg:   t.awlTargetDeg,
+          awlAggression:  t.awlAggression / 100,
+          awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
+          recoveryRate:   t.recoveryRate,
+          attackRate:     t.attackRate,
+        };
+        bngApi.engineLua(
+          'extensions.fourlinkWebApp.setTractionConfig(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+      $scope.applyTCTuning = _sendTCTuning;
+
+      $scope.openDropdown = null;
+
+      // TC state now arrives via d.tc inside FourLinkUpdate (see above)
+      var unListenTC = function() {};
+
       // ─────────────────────────────────────────────
       var _shifterHasLoaded = false;
 
@@ -1994,6 +2141,10 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       $timeout(_initCanvases, 120);
       $timeout(function() {
         bngApi.engineLua('if extensions and extensions.reload then extensions.reload("fourlinkWebApp") elseif extensions and extensions.load then extensions.load("fourlinkWebApp") end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.refresh then extensions.fourlinkWebApp.refresh() end');
+        // Begär presets separat efter att Lua hunnit ladda
+        setTimeout(function() {
+          bngApi.engineLua('if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.requestPresets then extensions.fourlinkWebApp.requestPresets() end');
+        }, 500);
       }, 0);
 
       // ─────────────────────────────────────────────

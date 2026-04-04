@@ -1264,30 +1264,26 @@ label,
   padding:40px 20px; text-align:center;
   color:var(--text-3); font-size:10px; letter-spacing:0.06em;
 }
-/* ── Super-category sections ── */
-.fl-supercat-section { margin-bottom:4px; }
-.fl-supercat-header {
-  display:flex; align-items:center; gap:7px;
-  padding:6px 8px; cursor:pointer; user-select:none;
-  border-radius:var(--r-sm);
-  color:var(--text-3);
+/* ── Super-category tabs ── */
+.fl-tune-tabs {
+  display:flex; gap:1px; padding:5px 8px 0;
   border-bottom:1px solid var(--border);
-  transition:color 0.12s, background 0.12s;
-  margin-bottom:2px;
+  flex-shrink:0; overflow-x:auto; overflow-y:hidden;
 }
-.fl-supercat-header:hover { color:var(--text-2); background:rgba(255,255,255,0.03); }
-.fl-supercat-header.fl-supercat-open { color:var(--text); }
-.fl-supercat-header.fl-supercat-open .fl-supercat-icon { color:var(--accent); }
-.fl-supercat-icon {
-  font-size:11px; flex-shrink:0; width:14px; text-align:center;
-  line-height:1; display:flex; align-items:center; justify-content:center;
-}
-.fl-supercat-label {
-  flex:1; font-size:7px; letter-spacing:0.22em;
+.fl-tune-tab {
+  display:flex; align-items:center; gap:5px;
+  padding:5px 11px 5px; border:none; background:none; cursor:pointer;
+  color:var(--text-3); font-size:7px; letter-spacing:0.18em;
   text-transform:uppercase; font-weight:700;
+  border-radius:var(--r-sm) var(--r-sm) 0 0;
+  border-bottom:2px solid transparent;
+  transition:color 0.12s, background 0.12s;
+  white-space:nowrap; flex-shrink:0;
 }
-.fl-supercat-arrow { font-size:8px; color:var(--text-3); flex-shrink:0; }
-.fl-supercat-body { padding-bottom:4px; }
+.fl-tune-tab:hover { color:var(--text-2); background:rgba(255,255,255,0.04); }
+.fl-tune-tab--active { color:var(--text); border-bottom-color:var(--accent); background:rgba(255,255,255,0.04); }
+.fl-tune-tab--active .fl-tune-tab-icon { color:var(--accent); }
+.fl-tune-tab-icon { font-size:10px; }
 /* ── Presets dropdown ── */
 .fl-preset-wrap {
   position:relative;
@@ -1344,6 +1340,52 @@ label,
 .fl-shifter-badge--off { color:var(--text-3); border-color:var(--border); }
 .fl-shifter-badge--nc  { color:var(--text-3); border-color:var(--border); }
 
+/* ── Traction Control ── */
+.fl-tc-live {
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  padding:2px 6px 8px;
+}
+.fl-tc-kpi { display:flex; flex-direction:column; align-items:center; gap:1px; }
+.fl-tc-kpi-label { font-size:7px; color:var(--text-3); letter-spacing:0.08em; text-transform:uppercase; }
+.fl-tc-kpi-val { font-size:11px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; line-height:1; }
+.fl-tc-kpi-val--hot { color:var(--accent); }
+.fl-tc-wheel {
+  font-size:7px; font-weight:700; padding:2px 7px; border-radius:10px;
+  border:1px solid currentColor; letter-spacing:0.06em;
+  transition:color 0.2s, border-color 0.2s;
+}
+.fl-tc-wheel--down { color:var(--text-3); border-color:var(--border); }
+.fl-tc-wheel--air  { color:#e06060; border-color:#e06060; }
+/* ─── Custom dropdown (native <select> doesn't open in BeamNG CEF) ─── */
+.fl-dropdown { position:relative; min-width:0; }
+.fl-dropdown-trigger {
+  height:20px; width:100%; box-sizing:border-box;
+  background:var(--bg); color:var(--text); border:1px solid var(--border);
+  border-radius:3px; font-size:9px; padding:0 20px 0 6px;
+  cursor:pointer; display:flex; align-items:center; user-select:none;
+  position:relative;
+}
+.fl-dropdown-trigger::after {
+  content:'▾'; position:absolute; right:6px; top:50%;
+  transform:translateY(-50%); font-size:9px; color:var(--text-2); pointer-events:none;
+}
+.fl-dropdown-trigger:hover { border-color:var(--accent); }
+.fl-dropdown-trigger--open { border-color:var(--accent); }
+.fl-dropdown-menu {
+  position:absolute; top:calc(100% + 2px); left:0; right:0; z-index:9999;
+  background:#2a2a2a; border:1px solid var(--border);
+  border-radius:3px; overflow:hidden;
+  box-shadow:0 4px 14px rgba(0,0,0,0.6);
+}
+.fl-dropdown-option {
+  padding:5px 8px; font-size:9px; cursor:pointer; color:var(--text);
+}
+.fl-dropdown-option:hover { background:rgba(255,255,255,0.07); }
+.fl-dropdown-option--active { color:var(--cyan); }
+.fl-dropdown-backdrop {
+  position:fixed; top:0; left:0; right:0; bottom:0; z-index:9998;
+}
+
 /* ═══ DEBUG ═══ */
 .fl-debug-content { flex:1; overflow:auto; padding:10px }
 .fl-debug-pre {
@@ -1370,6 +1412,9 @@ label,
   opacity:0.4;
 }
 </style>
+
+  <!-- Dropdown backdrop — closes any open dropdown when clicking outside -->
+  <div class="fl-dropdown-backdrop" ng-show="openDropdown" ng-click="openDropdown=null"></div>
 
   <!-- TOP BAR -->
   <header class="fl-topbar">
@@ -1691,10 +1736,10 @@ label,
                     </div>
                   </div>
                   <div class="fl-preset-save">
-                    <input class="fl-preset-name-input" type="text" ng-model="presetName"
-                           placeholder="name…" maxlength="40"
-                           ng-keydown="$event.keyCode===13 && presetName.trim() && savePreset()">
-                    <button class="fl-btn fl-btn--accent" ng-click="savePreset()" ng-disabled="!presetName.trim()">Save</button>
+                          <input class="fl-preset-name-input" type="text" ng-model="presetName"
+                            placeholder="name…" maxlength="40"
+                            ng-keydown="$event.keyCode===13 && presetName && presetName.trim() && savePreset()">
+                          <button class="fl-btn fl-btn--accent" ng-click="savePreset()" ng-disabled="!(presetName && presetName.trim())">Save</button>
                   </div>
                 </div>
               </div>
@@ -1704,16 +1749,226 @@ label,
               <button class="fl-btn fl-btn--accent" ng-click="applyTuningVars()" ng-show="tuneGroups.length">Apply</button>
             </div>
           </div>
+          <div class="fl-tune-tabs">
+            <button class="fl-tune-tab" ng-repeat="sc in tuneSuperCats"
+                    ng-class="{'fl-tune-tab--active': tuneSuperCatActive === sc.id}"
+                    ng-click="setTuneSuperCat(sc.id)">
+              <span class="fl-tune-tab-icon">{{ sc.icon }}</span>
+              <span class="fl-tune-tab-label">{{ sc.label }}</span>
+            </button>
+          </div>
           <div class="fl-tune-scroll">
-            <div ng-repeat="sc in tuneSuperCats" class="fl-supercat-section">
-              <div class="fl-supercat-header"
-                   ng-class="{'fl-supercat-open': !tuneSuperCatCollapsed[sc.id]}"
-                   ng-click="tuneSuperCatCollapsed[sc.id] = !tuneSuperCatCollapsed[sc.id]">
-                <span class="fl-supercat-icon">{{ sc.icon }}</span>
-                <span class="fl-supercat-label">{{ sc.label }}</span>
-                <span class="fl-supercat-arrow">{{ tuneSuperCatCollapsed[sc.id] ? '\u25B8' : '\u25BE' }}</span>
+            <div ng-repeat="sc in tuneSuperCats" ng-show="tuneSuperCatActive === sc.id">
+
+            <!-- ── Traction Control — own super-cat ── -->
+            <div ng-if="sc.id === 'tc'">
+
+              <!-- Anti-Spin (ATC) -->
+              <div class="fl-tune-category">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                  <span style="flex:1">Anti-Spin  ·  ATC</span>
+                  <span class="fl-shifter-badge"
+                        ng-class="{'fl-shifter-badge--on':  tc.atcEnabled && tc.atcActive,
+                                   'fl-shifter-badge--off': tc.atcEnabled && !tc.atcActive,
+                                   'fl-shifter-badge--nc':  !tc.atcEnabled}">
+                    {{ tc.atcEnabled ? (tc.atcActive ? 'Cutting' : 'Armed') : 'Off' }}
+                  </span>
+                  <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                          ng-class="{'fl-btn--accent': tc.atcEnabled}"
+                          ng-click="tc.atcEnabled=!tc.atcEnabled; applyTCConfig()">
+                    {{ tc.atcEnabled ? 'On' : 'Off' }}
+                  </button>
+                </div>
+                <div class="fl-tc-live" style="opacity:{{ tc.atcEnabled ? 1 : 0.38 }}">
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': tc.atcEnabled && tc.slipPct > tc.atcTargetSlip}">{{ tc.slipPct.toFixed(1) }}%</span>
+                    <span class="fl-tc-kpi-label">Slip</span>
+                  </div>
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': tc.atcEnabled && tc.cutPct > 5}">{{ tc.cutPct.toFixed(1) }}%</span>
+                    <span class="fl-tc-kpi-label">Cut</span>
+                  </div>
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val">{{ tc.speedKph.toFixed(0) }}</span>
+                    <span class="fl-tc-kpi-label">km/h</span>
+                  </div>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Target Slip</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ (tc.atcTargetSlip / 50) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="1" max="50" step="0.5"
+                           ng-model="tc.atcTargetSlip" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.atcTargetSlip }}</span>
+                  <span class="fl-tune-unit">%</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Aggression</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((tc.atcAggression - 10) / 90) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="10" max="100" step="1"
+                           ng-model="tc.atcAggression" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.atcAggression }}</span>
+                  <span class="fl-tune-unit">%</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Min Speed</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ (tc.atcMinSpeedKph / 200) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0" max="200" step="1"
+                           ng-model="tc.atcMinSpeedKph" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.atcMinSpeedKph }}</span>
+                  <span class="fl-tune-unit">km/h</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Cut Style</span>
+                  <div class="fl-dropdown" style="width:110px;">
+                    <div class="fl-dropdown-trigger"
+                         ng-class="{'fl-dropdown-trigger--open': openDropdown==='cutStyle'}"
+                         ng-click="openDropdown = openDropdown==='cutStyle' ? null : 'cutStyle'; $event.stopPropagation()">
+                      {{ tc.atcCutStyle === 'pid' ? 'PID' : 'Stepped' }}
+                    </div>
+                    <div class="fl-dropdown-menu" ng-show="openDropdown === 'cutStyle'">
+                      <div class="fl-dropdown-option"
+                           ng-class="{'fl-dropdown-option--active': tc.atcCutStyle === 'pid'}"
+                           ng-click="tc.atcCutStyle='pid'; applyTCTuning(); openDropdown=null">PID</div>
+                      <div class="fl-dropdown-option"
+                           ng-class="{'fl-dropdown-option--active': tc.atcCutStyle === 'stepped'}"
+                           ng-click="tc.atcCutStyle='stepped'; applyTCTuning(); openDropdown=null">Stepped</div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div class="fl-supercat-body" ng-show="!tuneSuperCatCollapsed[sc.id]">
+
+              <!-- Anti-Wheelie (AWL) -->
+              <div class="fl-tune-category">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                  <span style="flex:1">Anti-Wheelie  ·  AWL</span>
+                  <span class="fl-shifter-badge"
+                        ng-class="{'fl-shifter-badge--on':  tc.awlEnabled && tc.awlActive,
+                                   'fl-shifter-badge--off': tc.awlEnabled && !tc.awlActive,
+                                   'fl-shifter-badge--nc':  !tc.awlEnabled}">
+                    {{ tc.awlEnabled ? (tc.awlActive ? 'Cutting' : 'Armed') : 'Off' }}
+                  </span>
+                  <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                          ng-class="{'fl-btn--accent': tc.awlEnabled}"
+                          ng-click="tc.awlEnabled=!tc.awlEnabled; applyTCConfig()">
+                    {{ tc.awlEnabled ? 'On' : 'Off' }}
+                  </button>
+                </div>
+                <div class="fl-tc-live" style="opacity:{{ tc.awlEnabled ? 1 : 0.38 }}">
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': tc.awlEnabled && tc.pitchDeg > tc.awlTargetDeg}">{{ tc.pitchDeg.toFixed(2) }}°</span>
+                    <span class="fl-tc-kpi-label">Pitch</span>
+                  </div>
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': tc.awlEnabled && tc.cutPct > 5}">{{ tc.cutPct.toFixed(1) }}%</span>
+                    <span class="fl-tc-kpi-label">Cut</span>
+                  </div>
+                  <div class="fl-tc-wheel" ng-class="{'fl-tc-wheel--down': tc.frontDown, 'fl-tc-wheel--air': !tc.frontDown}">
+                    F&nbsp;{{ tc.frontDown ? '▼' : '▲' }}
+                  </div>
+                  <div class="fl-tc-wheel" ng-class="{'fl-tc-wheel--down': tc.rearDown, 'fl-tc-wheel--air': !tc.rearDown}">
+                    R&nbsp;{{ tc.rearDown ? '▼' : '▲' }}
+                  </div>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Target Pitch</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ (tc.awlTargetDeg / 15) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0.1" max="15" step="0.1"
+                           ng-model="tc.awlTargetDeg" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+tc.awlTargetDeg).toFixed(1) }}</span>
+                  <span class="fl-tune-unit">deg</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Aggression</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((tc.awlAggression - 10) / 90) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="10" max="100" step="1"
+                           ng-model="tc.awlAggression" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.awlAggression }}</span>
+                  <span class="fl-tune-unit">%</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Min Speed</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ (tc.awlMinSpeedKph / 200) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0" max="200" step="1"
+                           ng-model="tc.awlMinSpeedKph" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.awlMinSpeedKph }}</span>
+                  <span class="fl-tune-unit">km/h</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Trigger Method</span>
+                  <div class="fl-dropdown" style="width:110px;">
+                    <div class="fl-dropdown-trigger"
+                         ng-class="{'fl-dropdown-trigger--open': openDropdown==='awlMethod'}"
+                         ng-click="openDropdown = openDropdown==='awlMethod' ? null : 'awlMethod'; $event.stopPropagation()">
+                      {{ tc.awlMethod === 'both' ? 'Both' : (tc.awlMethod === 'pitch' ? 'Pitch' : 'Wheel Lift') }}
+                    </div>
+                    <div class="fl-dropdown-menu" ng-show="openDropdown === 'awlMethod'">
+                      <div class="fl-dropdown-option"
+                           ng-class="{'fl-dropdown-option--active': tc.awlMethod === 'both'}"
+                           ng-click="tc.awlMethod='both'; applyTCTuning(); openDropdown=null">Both</div>
+                      <div class="fl-dropdown-option"
+                           ng-class="{'fl-dropdown-option--active': tc.awlMethod === 'pitch'}"
+                           ng-click="tc.awlMethod='pitch'; applyTCTuning(); openDropdown=null">Pitch</div>
+                      <div class="fl-dropdown-option"
+                           ng-class="{'fl-dropdown-option--active': tc.awlMethod === 'wheeldown'}"
+                           ng-click="tc.awlMethod='wheeldown'; applyTCTuning(); openDropdown=null">Wheel Lift</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- General -->
+              <div class="fl-tune-category">
+                <div class="fl-tune-cat-header">General</div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Recovery Rate</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((tc.recoveryRate - 0.5) / 19.5) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0.5" max="20" step="0.5"
+                           ng-model="tc.recoveryRate" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+tc.recoveryRate).toFixed(1) }}</span>
+                  <span class="fl-tune-unit">%/s</span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Attack Rate</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((tc.attackRate - 1) / 49) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="1" max="50" step="1"
+                           ng-model="tc.attackRate" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.attackRate }}</span>
+                  <span class="fl-tune-unit">%/s</span>
+                </div>
+                <!-- Debug row: ticks proves Lua is running, err shows crash reason -->
+                <div class="fl-tune-row" style="opacity:0.5">
+                  <span class="fl-tune-label" style="flex:1;font-size:7px;">gfx {{ tc.ticks }}  ·  phys {{ tc.physTicks }}  ·  spd {{ tc.speedKph }}  ·  snap {{ tc.snapPedal }}%  ·  ctgt {{ tc.cutTarget }}%</span>
+                  <span class="fl-tune-val" style="flex:1;font-size:7px;color:#e06060;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" ng-show="tc.err">{{ tc.err }}</span>
+                </div>
+              </div>
+
+            </div>
+            <!-- end TC panel -->
+
             <!-- Air Shifter — shown inside Drivetrain super-cat -->
             <div ng-if="sc.id === 'drivetrain'" class="fl-tune-category">
               <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
@@ -1876,8 +2131,7 @@ label,
                 </div>
               </div>
             </div>
-            <!-- end supercat body -->
-              </div>
+            <!-- end supercat panel -->
             </div>
           </div>
           <div class="fl-tune-empty" ng-show="!tuneGroups.length">
