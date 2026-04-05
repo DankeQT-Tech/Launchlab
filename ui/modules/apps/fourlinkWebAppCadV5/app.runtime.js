@@ -181,7 +181,9 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               shift56RPM:         $scope.shifter.shift56RPM,
               minThrottlePct:     $scope.shifter.minThrottlePct,
               minShiftIntervalMs: $scope.shifter.minShiftIntervalMs,
-            }
+            },
+            logEnabledKeys: $scope.logSignals.filter(function(s) { return s.enabled; }).map(function(s) { return s.key; }),
+            logGroupOpen:   Object.assign({}, $scope.logSignalGroupOpen)
           };
           localStorage.setItem(_LS_KEY, JSON.stringify(s));
         } catch(e) {}
@@ -232,6 +234,17 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (sh.shift56RPM         !== undefined) $scope.shifter.shift56RPM         = +sh.shift56RPM;
             if (sh.minThrottlePct     !== undefined) $scope.shifter.minThrottlePct     = +sh.minThrottlePct;
             if (sh.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = +sh.minShiftIntervalMs;
+          }
+          if (s.logEnabledKeys && s.logEnabledKeys.length) {
+            var _enabledSet = {};
+            for (var ei = 0; ei < s.logEnabledKeys.length; ei++) _enabledSet[s.logEnabledKeys[ei]] = true;
+            for (var si = 0; si < $scope.logSignals.length; si++) {
+              $scope.logSignals[si].enabled = !!_enabledSet[$scope.logSignals[si].key];
+            }
+          }
+          if (s.logGroupOpen) {
+            var _go = s.logGroupOpen;
+            for (var gk in _go) { if (_go.hasOwnProperty(gk)) $scope.logSignalGroupOpen[gk] = !!_go[gk]; }
           }
         } catch(e) {}
       }
@@ -1350,7 +1363,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
       };
       $scope.toggleLogSignalGroup = function(groupKey) {
-        $scope.logSignalGroupOpen[groupKey] = !$scope.logSignalGroupOpen[groupKey];
+        $scope.logSignalGroupOpen[groupKey] = !$scope.logSignalGroupOpen[groupKey]; _lsSave();
       };
       $scope.isLogSignalGroupOpen = function(groupKey) {
         return !!$scope.logSignalGroupOpen[groupKey];
@@ -1585,7 +1598,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         if (el) { window.getSelection().selectAllChildren(el); }
       };
 
-      $scope.toggleChannel = function(ch) { ch.enabled = !ch.enabled; };
+      $scope.toggleChannel = function(ch) { ch.enabled = !ch.enabled; _lsSave(); };
 
       // ─────────────────────────────────────────────
       // GUIHOOKS — receive data from fourlinkWebApp.lua
