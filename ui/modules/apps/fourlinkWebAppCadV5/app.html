@@ -1794,7 +1794,7 @@ label,
                   </div>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Hur mycket bakhjulsspinn som tillåts innan TC ingriper. Lägre = TC håller hjulen tightare.">Target Slip</span>
+                  <span class="fl-tune-label" title="How much rear wheel slip is allowed before TC intervenes. Lower = tighter wheel control.">Target Slip</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.atcTargetSlip / 50) * 100 }}%"></div>
@@ -1805,7 +1805,7 @@ label,
                   <span class="fl-tune-unit">%</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="PID-förstärkning — hur hårt TC reagerar på slip. Högt = snabbt men ryckigt, lågt = mjukt men segt.">Aggression</span>
+                  <span class="fl-tune-label" title="PID gain — how hard TC reacts to slip. High = fast but jerky, low = smooth but slow.">Aggression</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ ((tc.atcAggression - 10) / 90) * 100 }}%"></div>
@@ -1816,7 +1816,7 @@ label,
                   <span class="fl-tune-unit">%</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="TC är inaktivt under denna hastighet — förhindrar ingripande vid låg fart och körning i depå.">Min Speed</span>
+                  <span class="fl-tune-label" title="TC is inactive below this speed — prevents intervention at low speed and in the pits.">Min Speed</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.atcMinSpeedKph / 200) * 100 }}%"></div>
@@ -1827,7 +1827,7 @@ label,
                   <span class="fl-tune-unit">km/h</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="PID = kontinuerlig gasstrypning proportionell mot slip. Stepped = trappstegsvis cut vid slipmålet.">Cut Style</span>
+                  <span class="fl-tune-label" title="PID = continuous throttle reduction proportional to slip. Stepped = step-wise cut at the slip target.">Cut Style</span>
                   <div class="fl-dropdown" style="width:110px;">
                     <div class="fl-dropdown-trigger"
                          ng-class="{'fl-dropdown-trigger--open': openDropdown==='cutStyle'}"
@@ -1879,7 +1879,7 @@ label,
                   </div>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Noskvinkelns tröskel i grader — AWL ingriper när bilen lutar mer än så bakåt-uppåt.">Target Pitch</span>
+                  <span class="fl-tune-label" title="Nose-up pitch angle threshold in degrees — AWL intervenes when the car tilts beyond this.">Target Pitch</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.awlTargetDeg / 15) * 100 }}%"></div>
@@ -1890,7 +1890,7 @@ label,
                   <span class="fl-tune-unit">deg</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Styrkan på AWL-ingripandet. Högt = hårdare cut vid wheelie, lågt = försiktig korrektion.">Aggression</span>
+                  <span class="fl-tune-label" title="Strength of the AWL throttle cut. High = hard cut on wheelie, low = gentle correction.">Aggression</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ ((tc.awlAggression - 10) / 90) * 100 }}%"></div>
@@ -1901,7 +1901,7 @@ label,
                   <span class="fl-tune-unit">%</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="AWL är inaktivt under denna hastighet — förhindrar falsklarm vid start och låga manövrar.">Min Speed</span>
+                  <span class="fl-tune-label" title="AWL is inactive below this speed — prevents false triggers at launch and low-speed maneuvers.">Min Speed</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.awlMinSpeedKph / 200) * 100 }}%"></div>
@@ -1912,7 +1912,7 @@ label,
                   <span class="fl-tune-unit">km/h</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Hur länge wheelie-villkoret måste hålla i sig innan cut triggar. Förhindrar falsklarm vid kortvariga gupp.">Sens Delay</span>
+                  <span class="fl-tune-label" title="How long the wheelie condition must be sustained before the cut fires. Prevents false triggers from short bumps.">Sens Delay</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.awlSensDelayMs / 500) * 100 }}%"></div>
@@ -1923,7 +1923,7 @@ label,
                   <span class="fl-tune-unit">ms</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Vad som triggar AWL: Pitch = gyrometer, Wheel Lift = frontsensorn, Both = något av dem.">Trigger Method</span>
+                  <span class="fl-tune-label" title="What triggers AWL: Pitch = gyro angle, Wheel Lift = front wheel sensor, Both = either.">Trigger Method</span>
                   <div class="fl-dropdown" style="width:110px;">
                     <div class="fl-dropdown-trigger"
                          ng-class="{'fl-dropdown-trigger--open': openDropdown==='awlMethod'}"
@@ -1949,7 +1949,7 @@ label,
               <div class="fl-tune-category">
                 <div class="fl-tune-cat-header">General</div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Hur snabbt TC lämnar tillbaka gasen när slip-felet minskar. Högt = snabb återhämtning, lågt = mjuk utfasning.">Recovery Rate</span>
+                  <span class="fl-tune-label" title="How quickly TC returns throttle when slip error decreases. High = fast recovery, low = smooth fade-out.">Recovery Rate</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ ((tc.recoveryRate - 0.5) / 19.5) * 100 }}%"></div>
@@ -1960,7 +1960,7 @@ label,
                   <span class="fl-tune-unit">%/s</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Hur snabbt TC skär gasen när slip uppstår. Högt = omedelbart ingripande, lågt = gradvis strypning.">Attack Rate</span>
+                  <span class="fl-tune-label" title="How quickly TC cuts throttle when slip occurs. High = immediate intervention, low = gradual reduction.">Attack Rate</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ ((tc.attackRate - 1) / 49) * 100 }}%"></div>
@@ -1971,7 +1971,7 @@ label,
                   <span class="fl-tune-unit">%/s</span>
                 </div>
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" title="Lägsta tillåtna gasläge under TC-ingrepp. Förhindrar motorstopp — 0% tillåter full cut.">Min Throttle Output</span>
+                  <span class="fl-tune-label" title="Minimum allowed throttle level during TC intervention. Prevents stalling — 0% allows full cut.">Min Throttle Output</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ (tc.atcMinThrottle / 90) * 100 }}%"></div>
