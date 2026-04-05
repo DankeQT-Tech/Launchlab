@@ -934,9 +934,9 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         };
         var list = $scope.presets.slice();
         for (var i = 0; i < list.length; i++) {
-          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; list[i].tc = tcSnap; list[i].useMetric = $scope.useMetric; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
+          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; list[i].tc = tcSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
         }
-        list.push({ name: name, vals: vals, shifter: shifterSnap, tc: tcSnap, useMetric: $scope.useMetric });
+        list.push({ name: name, vals: vals, shifter: shifterSnap, tc: tcSnap });
         $scope.presets = list;
         _persistPresets();
         $scope.presetName = '';
@@ -974,8 +974,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           if (sc.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = sc.minShiftIntervalMs;
           _applyShifterConfig();
         }
-        // Load unit preference if present
-        if (preset.useMetric !== undefined) $scope.useMetric = !!preset.useMetric;
         // Load TC settings if present
         if (preset.tc) {
           var tc = preset.tc;
