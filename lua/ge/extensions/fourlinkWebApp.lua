@@ -33,6 +33,8 @@ local cfg = {
 local lastPacket         = nil
 local lastCalc           = nil
 local lastTuningVars     = nil   -- cached separately so UI always has them even when lastCalc is nil
+local _tuningVarsDirty   = true  -- set true whenever vars may have changed; read only then
+local _lastKnownVehicleId = nil  -- detect vehicle switches without a respawn
 local forceRefresh       = false
 local injectLastWallT    = 0
 local geTickLastWallT    = 0
@@ -783,6 +785,10 @@ function M.on4linkDataCollected(data)
     lastBeamDetect = nil
     lastBeamDetectVehId = data.vehicleId
     requestSuspensionBeamDetect(true)
+  end
+  if data.vehicleId ~= _lastKnownVehicleId then
+    _lastKnownVehicleId = data.vehicleId
+    _tuningVarsDirty = true
   elseif lastBeamDetect == nil then
     requestSuspensionBeamDetect(false)
   end
@@ -840,6 +846,7 @@ function M.onResetGameplay(playerID)
   if logState.stopOnMissionRestart then
     stopLogForReason("reset_gameplay")
   end
+  _tuningVarsDirty = true
 end
 
 function M.onScenarioRestarted(scenario)
@@ -886,9 +893,11 @@ function M.onUpdate(dt)
   if _uiSendTimer >= _uiSendInterval then
     _uiSendTimer = 0
     if guihooks then
-      -- Refresh tuning vars cache on every UI tick (cheap, vehicle-level only)
-      local tv = getTuningVars()
-      if tv then lastTuningVars = tv end
+      -- Only refresh tuning vars when something changed (respawn, vehicle switch, reset)
+      if _tuningVarsDirty then
+        local tv = getTuningVars()
+        if tv then lastTuningVars = tv; _tuningVarsDirty = false end
+      end
       -- Build payload: copy lastCalc (or empty) then attach fresh tuningVars
       local base = lastCalc or { hasData = false }
       local payload = {}
@@ -912,6 +921,7 @@ function M.reset()
   lastPacket     = nil
   lastCalc       = nil
   lastTuningVars = nil
+  _tuningVarsDirty = true
   cfg.manualRearTire      = false
   cfg.manualFrontTire     = false
   cfg.manualWheelbase     = false
@@ -943,6 +953,7 @@ function M.setTuningVar(name, value)
   cfg.vars[name] = value
   local veh = be and be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
+  _tuningVarsDirty = true
 end
 
 -- Apply multiple tuning vars in a single respawn (called by Apply button)
@@ -961,6 +972,7 @@ function M.applyTuningVars(varsJson)
   end
   local veh = be and be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
+  _tuningVarsDirty = true
   _respawnTCResendTimer = 0.5  -- vehicle Lua hinner initieras innan config skickas
 end
 
