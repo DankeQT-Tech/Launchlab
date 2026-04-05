@@ -169,6 +169,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               awlMinSpeedKph: $scope.tc.awlMinSpeedKph,
               recoveryRate:   $scope.tc.recoveryRate,
               attackRate:     $scope.tc.attackRate,
+              atcMinThrottle: $scope.tc.atcMinThrottle,
             },
             shifter: {
               enabled:            $scope.shifter.enabled,
@@ -217,6 +218,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (tc.awlMinSpeedKph !== undefined) $scope.tc.awlMinSpeedKph = +tc.awlMinSpeedKph;
             if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
             if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
+            if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = +tc.atcMinThrottle;
           }
           if (s.shifter) {
             var sh = s.shifter;
@@ -1640,6 +1642,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
                 if (tc.awlMinSpeedMps !== undefined) $scope.tc.awlMinSpeedKph = Math.round(tc.awlMinSpeedMps * 3.6);
                 if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = tc.recoveryRate;
                 if (tc.attackRate     !== undefined) $scope.tc.attackRate     = tc.attackRate;
+                if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = Math.round(tc.atcMinThrottle * 100);
               } catch(e) {}
             }
             _lsSave();
@@ -1709,6 +1712,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         awlMinSpeedKph: 36,
         recoveryRate:   3.0,
         attackRate:     12,
+        atcMinThrottle: 25,    // percent floor (0–90), default 25 = 75% max cut
         // Live state (from FourLinkTCState)
         atcActive:   false,
         awlActive:   false,
@@ -1741,6 +1745,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
           recoveryRate:   t.recoveryRate,
           attackRate:     t.attackRate,
+          atcMinThrottle: t.atcMinThrottle / 100,
         };
         bngApi.engineLua(
           'extensions.fourlinkWebApp.setTractionConfig(\'' +
@@ -1766,6 +1771,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
           recoveryRate:   t.recoveryRate,
           attackRate:     t.attackRate,
+          atcMinThrottle: t.atcMinThrottle / 100,
         };
         bngApi.engineLua(
           'extensions.fourlinkWebApp.setTractionConfig(\'' +

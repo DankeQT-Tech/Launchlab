@@ -2444,6 +2444,9 @@ local _tc = {
     -- Recovery / response
     recoveryRate    = 3.0,    -- throttle recovery speed (units/s when releasing cut)
     attackRate      = 12.0,   -- cut attack speed (units/s when increasing cut)
+
+    -- Output floor
+    atcMinThrottle  = 0.25,   -- minimum throttle output during TC cut (0.0–0.90)
   },
 
   -- PID state
@@ -2598,7 +2601,6 @@ end
 -- input.updateGFX sätter electrics.values.throttle = driver_pedal varje frame.
 -- Vår extension's updateGFX körs EFTER input.updateGFX — vi kan skriva
 -- electrics.values.throttle direkt och det är vad motorn läser i physics-ticken.
-local _TC_MAX_CUT = 0.75
 local _tcPhysTicks = 0
 local _tcCutActual  = 0   -- cut-fraction, sätts av _tcApplyCut
 local _tcDriverPedal = 0  -- förarens pedal, samplas FÖRE cut i _tcUpdate
@@ -2606,7 +2608,8 @@ local _tcDriverPedal = 0  -- förarens pedal, samplas FÖRE cut i _tcUpdate
 local function _tcApplyCut(cutFraction)
   _tcCutActual = cutFraction
   if cutFraction <= 0.002 then return end
-  local reduced = _tcDriverPedal * (1.0 - math.min(cutFraction, _TC_MAX_CUT))
+  local maxCut = 1.0 - (_tc.cfg.atcMinThrottle or 0.25)
+  local reduced = _tcDriverPedal * (1.0 - math.min(cutFraction, maxCut))
   -- Skriv till electrics.values.throttle — DETTA är vad combustionEngine läser.
   -- Görs i updateGFX-kontexten, efter input.updateGFX har satt driver-värdet.
   if electrics and electrics.values then
@@ -2802,6 +2805,7 @@ function M.setTractionConfig(jsonStr)
   if data.awlMinSpeedMps  ~= nil then c.awlMinSpeedMps = math.max(0.0,  tonumber(data.awlMinSpeedMps) or c.awlMinSpeedMps) end
   if data.recoveryRate    ~= nil then c.recoveryRate   = math.max(0.1,  math.min(20.0, tonumber(data.recoveryRate) or c.recoveryRate)) end
   if data.attackRate      ~= nil then c.attackRate     = math.max(1.0,  math.min(50.0, tonumber(data.attackRate)   or c.attackRate))   end
+  if data.atcMinThrottle  ~= nil then c.atcMinThrottle = math.max(0.0,  math.min(0.90, tonumber(data.atcMinThrottle) or c.atcMinThrottle)) end
   -- Reset PID only when ATC transitions from disabled → enabled.
   -- Slider changes while TC is running must NOT touch PID state:
   -- resetting integral/derivFiltered mid-burn causes cut to drop to 0 if slip

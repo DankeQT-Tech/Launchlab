@@ -1959,6 +1959,17 @@ label,
                   <span class="fl-tune-val">{{ tc.attackRate }}</span>
                   <span class="fl-tune-unit">%/s</span>
                 </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label">Min Throttle Output</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ (tc.atcMinThrottle / 90) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0" max="90" step="5"
+                           ng-model="tc.atcMinThrottle" ng-change="applyTCTuning()">
+                  </div>
+                  <span class="fl-tune-val">{{ tc.atcMinThrottle }}</span>
+                  <span class="fl-tune-unit">%</span>
+                </div>
                 <!-- Debug row: ticks proves Lua is running, err shows crash reason -->
                 <div class="fl-tune-row" style="opacity:0.5">
                   <span class="fl-tune-label" style="flex:1;font-size:7px;">gfx {{ tc.ticks }}  ·  phys {{ tc.physTicks }}  ·  spd {{ tc.speedKph }}  ·  snap {{ tc.snapPedal }}%  ·  ctgt {{ tc.cutTarget }}%</span>
