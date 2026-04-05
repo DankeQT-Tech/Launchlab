@@ -35,6 +35,7 @@ local lastCalc           = nil
 local lastTuningVars     = nil   -- cached separately so UI always has them even when lastCalc is nil
 local _tuningVarsDirty   = true  -- set true whenever vars may have changed; read only then
 local _lastKnownVehicleId = nil  -- detect vehicle switches without a respawn
+local _lastTCConfig      = nil   -- last TC config JSON; saved to disk, re-sent after respawn
 local forceRefresh       = false
 local injectLastWallT    = 0
 local geTickLastWallT    = 0
@@ -234,7 +235,40 @@ end
 local _tunePresets    = nil   -- cached list; nil = not yet loaded
 local _presetsDirty   = true  -- send to UI on next tick
 
-local PRESETS_PATH = "temp/4linkAnalyzer/presets.json"
+local PRESETS_PATH  = "temp/4linkAnalyzer/presets.json"
+local SETTINGS_PATH = "temp/4linkAnalyzer/settings.json"
+
+-- Persist TC config + log options so they survive Lua reload.
+local function _saveSettings()
+  pcall(function() FS:directoryCreate('temp/4linkAnalyzer') end)
+  local s = {
+    tcConfig  = _lastTCConfig,
+    logMaster            = logState.masterEnabled,
+    logAutoStart         = logState.autoStartOnTransbrake,
+    logStopOnBrake       = logState.stopOnBrake,
+    logStopOnRestart     = logState.stopOnMissionRestart,
+    logStopAtDistance    = logState.stopAtDistance,
+    logStopDistanceM     = logState.stopDistanceM,
+    useMetric            = cfg.useMetric,
+  }
+  pcall(jsonWriteFile, SETTINGS_PATH, s)
+end
+
+local _settingsDirty = true  -- send to UI once after load
+
+local function _loadSettings()
+  local ok, s = pcall(jsonReadFile, SETTINGS_PATH)
+  if not ok or type(s) ~= "table" then return end
+  if type(s.tcConfig) == "string" then _lastTCConfig = s.tcConfig end
+  if type(s.logMaster)         == "boolean" then logState.masterEnabled          = s.logMaster        end
+  if type(s.logAutoStart)      == "boolean" then logState.autoStartOnTransbrake  = s.logAutoStart     end
+  if type(s.logStopOnBrake)    == "boolean" then logState.stopOnBrake            = s.logStopOnBrake   end
+  if type(s.logStopOnRestart)  == "boolean" then logState.stopOnMissionRestart   = s.logStopOnRestart end
+  if type(s.logStopAtDistance) == "boolean" then logState.stopAtDistance         = s.logStopAtDistance end
+  if type(s.logStopDistanceM)  == "number"  then logState.stopDistanceM          = s.logStopDistanceM end
+  if type(s.useMetric)         == "boolean" then cfg.useMetric                   = s.useMetric        end
+  _settingsDirty = true
+end
 
 local function _ensurePresets()
   if _tunePresets ~= nil then return end
@@ -838,8 +872,7 @@ end
 function M.on4linkBarBeamDetect() end  -- handled by the collector side
 
 -- ─── Main loop ───────────────────────────────────────────────────────────────
--- TC-config sparas för att återskickas efter veh:respawn() i applyTuningVars
-local _lastTCConfig = nil
+-- TC-config återskickas efter veh:respawn() i applyTuningVars
 local _respawnTCResendTimer = nil
 
 function M.onResetGameplay(playerID)
@@ -906,6 +939,19 @@ function M.onUpdate(dt)
       payload.tc = lastTCState            -- traction control live state
       local p = _presetsPayload()
       if p then payload.presets = p end  -- bara skickat när dirty (efter reload/save)
+      if _settingsDirty then
+        payload.savedSettings = {
+          tcConfig             = _lastTCConfig,
+          logMaster            = logState.masterEnabled,
+          logAutoStart         = logState.autoStartOnTransbrake,
+          logStopOnBrake       = logState.stopOnBrake,
+          logStopOnRestart     = logState.stopOnMissionRestart,
+          logStopAtDistance    = logState.stopAtDistance,
+          logStopDistanceM     = logState.stopDistanceM,
+          useMetric            = cfg.useMetric,
+        }
+        _settingsDirty = false
+      end
       pcall(guihooks.trigger, "FourLinkUpdate", payload)
     end
   end
@@ -913,6 +959,9 @@ end
 
 -- ─── JS public API (called via bngApi.engineLua from app.js) ─────────────────
 function M.refresh()
+  _loadSettings()   -- återställ TC-config + log-options från disk efter reload
+  -- Återskicka TC-config till vehicle (det kan ha försvunnit vid GE-reload)
+  if _lastTCConfig then _respawnTCResendTimer = 0.3 end
   forceRefresh = true
   triggerLogUpdate()
 end
@@ -941,6 +990,7 @@ end
 
 function M.setMetric(v)
   cfg.useMetric = (v == true or v == "true")
+  _saveSettings()
 end
 
 function M.setTuningVar(name, value)
@@ -980,6 +1030,7 @@ end
 function M.setTractionConfig(jsonStr)
   if type(jsonStr) ~= "string" then return end
   _lastTCConfig = jsonStr  -- spara för återanvändning efter respawn
+  _saveSettings()
   local veh = be and be:getPlayerVehicle(0)
   if not veh then return end
   local vehId = veh:getID()
@@ -1039,6 +1090,7 @@ function M.setLogMaster(v)
   if not logState.masterEnabled then
     logState.transbrakeArmed = false
   end
+  _saveSettings()
   triggerLogUpdate()
 end
 
@@ -1047,21 +1099,25 @@ function M.setLogAutoStartOnTransbrake(v)
   if not logState.autoStartOnTransbrake then
     logState.transbrakeArmed = false
   end
+  _saveSettings()
   triggerLogUpdate()
 end
 
 function M.setLogStopOnBrake(v)
   logState.stopOnBrake = (v == true or v == "true")
+  _saveSettings()
   triggerLogUpdate()
 end
 
 function M.setLogStopOnMissionRestart(v)
   logState.stopOnMissionRestart = (v == true or v == "true")
+  _saveSettings()
   triggerLogUpdate()
 end
 
 function M.setLogStopAtDistance(v)
   logState.stopAtDistance = (v == true or v == "true")
+  _saveSettings()
   triggerLogUpdate()
 end
 
@@ -1070,6 +1126,7 @@ function M.setLogStopDistanceM(v)
   if num < 1 then num = 1 end
   if num > 5000 then num = 5000 end
   logState.stopDistanceM = num
+  _saveSettings()
   triggerLogUpdate()
 end
 

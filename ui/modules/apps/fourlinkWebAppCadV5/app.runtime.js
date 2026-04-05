@@ -147,11 +147,98 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
       })();
 
+      // ─── Persistent UI state via localStorage ────────────────────────────────
+      var _LS_KEY = '4link_ui_v1';
+      function _lsSave() {
+        try {
+          var s = {
+            tab:              $scope.tab,
+            useMetric:        $scope.useMetric,
+            tuneSuperCat:     $scope.tuneSuperCatActive,
+            logOptions:       $scope.logOptions,
+            tc: {
+              atcEnabled:     $scope.tc.atcEnabled,
+              atcTargetSlip:  $scope.tc.atcTargetSlip,
+              atcAggression:  $scope.tc.atcAggression,
+              atcMinSpeedKph: $scope.tc.atcMinSpeedKph,
+              atcCutStyle:    $scope.tc.atcCutStyle,
+              awlEnabled:     $scope.tc.awlEnabled,
+              awlMethod:      $scope.tc.awlMethod,
+              awlTargetDeg:   $scope.tc.awlTargetDeg,
+              awlAggression:  $scope.tc.awlAggression,
+              awlMinSpeedKph: $scope.tc.awlMinSpeedKph,
+              recoveryRate:   $scope.tc.recoveryRate,
+              attackRate:     $scope.tc.attackRate,
+            },
+            shifter: {
+              enabled:            $scope.shifter.enabled,
+              shift12RPM:         $scope.shifter.shift12RPM,
+              shift23RPM:         $scope.shifter.shift23RPM,
+              shift34RPM:         $scope.shifter.shift34RPM,
+              shift45RPM:         $scope.shifter.shift45RPM,
+              shift56RPM:         $scope.shifter.shift56RPM,
+              minThrottlePct:     $scope.shifter.minThrottlePct,
+              minShiftIntervalMs: $scope.shifter.minShiftIntervalMs,
+            }
+          };
+          localStorage.setItem(_LS_KEY, JSON.stringify(s));
+        } catch(e) {}
+      }
+      function _lsRestore() {
+        try {
+          var raw = localStorage.getItem(_LS_KEY);
+          if (!raw) return;
+          var s = JSON.parse(raw);
+          if (!s) return;
+          if (s.tab)          $scope.tab              = s.tab;
+          if (s.useMetric !== undefined) $scope.useMetric = !!s.useMetric;
+          if (s.tuneSuperCat) $scope.tuneSuperCatActive = s.tuneSuperCat;
+          if (s.logOptions) {
+            var lo = s.logOptions;
+            if (lo.masterEnabled            !== undefined) $scope.logOptions.masterEnabled            = !!lo.masterEnabled;
+            if (lo.autoStartOnTransbrake    !== undefined) $scope.logOptions.autoStartOnTransbrake    = !!lo.autoStartOnTransbrake;
+            if (lo.stopOnBrake              !== undefined) $scope.logOptions.stopOnBrake              = !!lo.stopOnBrake;
+            if (lo.stopOnMissionRestart     !== undefined) $scope.logOptions.stopOnMissionRestart     = !!lo.stopOnMissionRestart;
+            if (lo.stopAtDistance           !== undefined) $scope.logOptions.stopAtDistance           = !!lo.stopAtDistance;
+            if (lo.stopDistanceM            !== undefined) $scope.logOptions.stopDistanceM            = +lo.stopDistanceM;
+            if (lo.xAxisMode                !== undefined) $scope.logOptions.xAxisMode               = lo.xAxisMode;
+          }
+          if (s.tc) {
+            var tc = s.tc;
+            if (tc.atcEnabled     !== undefined) $scope.tc.atcEnabled     = !!tc.atcEnabled;
+            if (tc.atcTargetSlip  !== undefined) $scope.tc.atcTargetSlip  = +tc.atcTargetSlip;
+            if (tc.atcAggression  !== undefined) $scope.tc.atcAggression  = +tc.atcAggression;
+            if (tc.atcMinSpeedKph !== undefined) $scope.tc.atcMinSpeedKph = +tc.atcMinSpeedKph;
+            if (tc.atcCutStyle    !== undefined) $scope.tc.atcCutStyle    = tc.atcCutStyle;
+            if (tc.awlEnabled     !== undefined) $scope.tc.awlEnabled     = !!tc.awlEnabled;
+            if (tc.awlMethod      !== undefined) $scope.tc.awlMethod      = tc.awlMethod;
+            if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = +tc.awlTargetDeg;
+            if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = +tc.awlAggression;
+            if (tc.awlMinSpeedKph !== undefined) $scope.tc.awlMinSpeedKph = +tc.awlMinSpeedKph;
+            if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
+            if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
+          }
+          if (s.shifter) {
+            var sh = s.shifter;
+            if (sh.enabled            !== undefined) $scope.shifter.enabled            = !!sh.enabled;
+            if (sh.shift12RPM         !== undefined) $scope.shifter.shift12RPM         = +sh.shift12RPM;
+            if (sh.shift23RPM         !== undefined) $scope.shifter.shift23RPM         = +sh.shift23RPM;
+            if (sh.shift34RPM         !== undefined) $scope.shifter.shift34RPM         = +sh.shift34RPM;
+            if (sh.shift45RPM         !== undefined) $scope.shifter.shift45RPM         = +sh.shift45RPM;
+            if (sh.shift56RPM         !== undefined) $scope.shifter.shift56RPM         = +sh.shift56RPM;
+            if (sh.minThrottlePct     !== undefined) $scope.shifter.minThrottlePct     = +sh.minThrottlePct;
+            if (sh.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = +sh.minShiftIntervalMs;
+          }
+        } catch(e) {}
+      }
+      _lsRestore();
+
       // ─────────────────────────────────────────────
       // NAV / HELPERS
       // ─────────────────────────────────────────────
       $scope.setTab = function(t) {
         $scope.tab = t;
+        _lsSave();
         if (t === 'tuning' && $scope.data && $scope.data.tuningVars) {
           _buildTuneGroups($scope.data.tuningVars);
         }
@@ -1101,6 +1188,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         bngApi.engineLua(
           'extensions.fourlinkWebApp.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'
         );
+        _lsSave();
       };
 
       $scope.doRefresh   = function() { bngApi.engineLua('extensions.fourlinkWebApp.refresh()'); };
@@ -1179,22 +1267,27 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       $scope.toggleLogMaster = function() {
         $scope.logOptions.masterEnabled = !$scope.logOptions.masterEnabled;
         _luaBool('setLogMaster', $scope.logOptions.masterEnabled);
+        _lsSave();
       };
       $scope.toggleLogAutoStart = function() {
         $scope.logOptions.autoStartOnTransbrake = !$scope.logOptions.autoStartOnTransbrake;
         _luaBool('setLogAutoStartOnTransbrake', $scope.logOptions.autoStartOnTransbrake);
+        _lsSave();
       };
       $scope.toggleLogStopOnBrake = function() {
         $scope.logOptions.stopOnBrake = !$scope.logOptions.stopOnBrake;
         _luaBool('setLogStopOnBrake', $scope.logOptions.stopOnBrake);
+        _lsSave();
       };
       $scope.toggleLogStopOnMissionRestart = function() {
         $scope.logOptions.stopOnMissionRestart = !$scope.logOptions.stopOnMissionRestart;
         _luaBool('setLogStopOnMissionRestart', $scope.logOptions.stopOnMissionRestart);
+        _lsSave();
       };
       $scope.toggleLogStopAtDistance = function() {
         $scope.logOptions.stopAtDistance = !$scope.logOptions.stopAtDistance;
         _luaBool('setLogStopAtDistance', $scope.logOptions.stopAtDistance);
+        _lsSave();
       };
       $scope.toggleLogOptionsCard = function() {
         $scope.logOptionsCardOpen = !$scope.logOptionsCardOpen;
@@ -1222,6 +1315,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         $scope.logOptions.stopDistanceM = meters;
         $scope.syncLogStopDistanceDisplay();
         bngApi.engineLua('extensions.fourlinkWebApp.setLogStopDistanceM(' + meters + ')');
+        _lsSave();
       };
       $scope.setLogAxisMode = function(mode) {
         $scope.logOptions.xAxisMode = mode;
@@ -1520,6 +1614,36 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             $scope.tc.ticks      = t.ticks || 0;
             $scope.tc.err        = t.err || null;
           }
+          // Restore persisted settings after Lua reload (sent once via savedSettings)
+          if (d.savedSettings) {
+            var ss = d.savedSettings;
+            if (ss.logMaster            !== undefined) $scope.logOptions.masterEnabled         = !!ss.logMaster;
+            if (ss.logAutoStart         !== undefined) $scope.logOptions.autoStartOnTransbrake = !!ss.logAutoStart;
+            if (ss.logStopOnBrake       !== undefined) $scope.logOptions.stopOnBrake           = !!ss.logStopOnBrake;
+            if (ss.logStopOnRestart     !== undefined) $scope.logOptions.stopOnMissionRestart  = !!ss.logStopOnRestart;
+            if (ss.logStopAtDistance    !== undefined) $scope.logOptions.stopAtDistance        = !!ss.logStopAtDistance;
+            if (ss.logStopDistanceM     !== undefined) { $scope.logOptions.stopDistanceM = +ss.logStopDistanceM; $scope.syncLogStopDistanceDisplay(); }
+            if (ss.useMetric            !== undefined) $scope.useMetric = !!ss.useMetric;
+            // If Lua has a TC config, parse it back into the sliders
+            if (ss.tcConfig) {
+              try {
+                var tc = JSON.parse(ss.tcConfig);
+                if (tc.atcEnabled     !== undefined) $scope.tc.atcEnabled     = !!tc.atcEnabled;
+                if (tc.awlEnabled     !== undefined) $scope.tc.awlEnabled     = !!tc.awlEnabled;
+                if (tc.atcTargetSlip  !== undefined) $scope.tc.atcTargetSlip  = Math.round(tc.atcTargetSlip  * 100);
+                if (tc.atcAggression  !== undefined) $scope.tc.atcAggression  = Math.round(tc.atcAggression  * 100);
+                if (tc.atcMinSpeedMps !== undefined) $scope.tc.atcMinSpeedKph = Math.round(tc.atcMinSpeedMps * 3.6);
+                if (tc.atcCutStyle    !== undefined) $scope.tc.atcCutStyle    = tc.atcCutStyle;
+                if (tc.awlMethod      !== undefined) $scope.tc.awlMethod      = tc.awlMethod;
+                if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = tc.awlTargetDeg;
+                if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = Math.round(tc.awlAggression  * 100);
+                if (tc.awlMinSpeedMps !== undefined) $scope.tc.awlMinSpeedKph = Math.round(tc.awlMinSpeedMps * 3.6);
+                if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = tc.recoveryRate;
+                if (tc.attackRate     !== undefined) $scope.tc.attackRate     = tc.attackRate;
+              } catch(e) {}
+            }
+            _lsSave();
+          }
         });
       });
 
@@ -1622,6 +1746,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           'extensions.fourlinkWebApp.setTractionConfig(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
+        _lsSave();
       };
 
       $scope.applyTCConfig = _sendTCConfig;
@@ -1646,6 +1771,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           'extensions.fourlinkWebApp.setTractionConfig(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
+        _lsSave();
       };
       $scope.applyTCTuning = _sendTCTuning;
 
@@ -1698,6 +1824,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           'minShiftIntervalMs=' + (+s.minShiftIntervalMs) +
           '}) end'
         );
+        _lsSave();
       };
 
       $scope.applyShifterConfig = _applyShifterConfig;
