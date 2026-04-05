@@ -803,6 +803,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         }
         // Spara alltid senaste TC-config i GE innan respawn så att timern kan skicka om den
         _sendTCConfig();
+        _applyShifterConfig();
         bngApi.engineLua(
           'extensions.fourlinkWebApp.applyTuningVars(\'' +
           JSON.stringify(out).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
@@ -1666,6 +1667,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
                 if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = Math.round(tc.atcMinThrottle * 100);
               } catch(e) {}
             }
+            _applyShifterConfig();
             _lsSave();
           }
         });
