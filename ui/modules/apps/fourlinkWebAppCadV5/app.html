@@ -1815,8 +1815,8 @@ label,
                     <span class="fl-tc-kpi-label">Cut</span>
                   </div>
                   <div class="fl-tc-kpi">
-                    <span class="fl-tc-kpi-val">{{ tc.speedKph.toFixed(0) }}</span>
-                    <span class="fl-tc-kpi-label">km/h</span>
+                    <span class="fl-tc-kpi-val">{{ useMetric ? tc.speedKph.toFixed(0) : (tc.speedKph * 0.621371).toFixed(0) }}</span>
+                    <span class="fl-tc-kpi-label">{{ useMetric ? 'km/h' : 'mph' }}</span>
                   </div>
                 </div>
                 <div class="fl-tune-row">
@@ -1849,8 +1849,8 @@ label,
                     <input type="range" class="fl-tune-slider no-drag" min="0" max="200" step="1"
                            ng-model="tc.atcMinSpeedKph" ng-change="applyTCTuning()">
                   </div>
-                  <span class="fl-tune-val">{{ tc.atcMinSpeedKph }}</span>
-                  <span class="fl-tune-unit">km/h</span>
+                  <span class="fl-tune-val">{{ useMetric ? tc.atcMinSpeedKph : (tc.atcMinSpeedKph * 0.621371).toFixed(0) }}</span>
+                  <span class="fl-tune-unit">{{ useMetric ? 'km/h' : 'mph' }}</span>
                 </div>
                 <div class="fl-tune-row">
                   <span class="fl-tune-label" data-tip="PID: smooth proportional cut. Stepped: on/off cut at target slip.">Cut Style</span>
@@ -1934,8 +1934,8 @@ label,
                     <input type="range" class="fl-tune-slider no-drag" min="0" max="200" step="1"
                            ng-model="tc.awlMinSpeedKph" ng-change="applyTCTuning()">
                   </div>
-                  <span class="fl-tune-val">{{ tc.awlMinSpeedKph }}</span>
-                  <span class="fl-tune-unit">km/h</span>
+                  <span class="fl-tune-val">{{ useMetric ? tc.awlMinSpeedKph : (tc.awlMinSpeedKph * 0.621371).toFixed(0) }}</span>
+                  <span class="fl-tune-unit">{{ useMetric ? 'km/h' : 'mph' }}</span>
                 </div>
                 <div class="fl-tune-row">
                   <span class="fl-tune-label" data-tip="Delay before AWL fires. Filters out short bumps.">Sens Delay</span>
