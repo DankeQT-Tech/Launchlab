@@ -27,8 +27,8 @@
     bngApi.engineLua(
       // Reload GE extension
       'if extensions and extensions.reload then extensions.reload("fourlinkWebApp") elseif extensions and extensions.load then extensions.load("fourlinkWebApp") end ' +
-      'if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end ' +
       'if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.refresh then extensions.fourlinkWebApp.refresh() end ' +
+      'if extensions and extensions.fourlinkWebApp and extensions.fourlinkWebApp.setLogMaster then extensions.fourlinkWebApp.setLogMaster(true) end ' +
       // Reload vehicle extension on the player vehicle
       'local _rv = be and be.getPlayerVehicle and be:getPlayerVehicle(0) ' +
       'if _rv then _rv:queueLuaCommand("if extensions and extensions.reload then extensions.reload(\\"fourlinkDataCollector\\") elseif extensions and extensions.load then extensions.load(\\"fourlinkDataCollector\\") end") end ' +
