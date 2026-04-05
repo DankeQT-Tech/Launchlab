@@ -249,6 +249,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         } catch(e) {}
       }
       _lsRestore();
+      // Sync metric preference into Lua immediately after restore so settings.json stays consistent
+      try { bngApi.engineLua('extensions.fourlinkWebApp && extensions.fourlinkWebApp.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'); } catch(e) {}
 
       // ─────────────────────────────────────────────
       // NAV / HELPERS
@@ -1643,7 +1645,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (ss.logStopOnRestart     !== undefined) $scope.logOptions.stopOnMissionRestart  = !!ss.logStopOnRestart;
             if (ss.logStopAtDistance    !== undefined) $scope.logOptions.stopAtDistance        = !!ss.logStopAtDistance;
             if (ss.logStopDistanceM     !== undefined) { $scope.logOptions.stopDistanceM = +ss.logStopDistanceM; $scope.syncLogStopDistanceDisplay(); }
-            if (ss.useMetric            !== undefined) $scope.useMetric = !!ss.useMetric;
+            // NOTE: useMetric is intentionally NOT restored from Lua — localStorage is the sole source of truth
             // If Lua has a TC config, parse it back into the sliders
             if (ss.tcConfig) {
               try {
