@@ -2440,6 +2440,7 @@ local _tc = {
     awlTargetDeg    = 1.5,    -- pitch angle that triggers (degrees nose-up)
     awlAggression   = 0.8,
     awlMinSpeedMps  = 10.0,
+    awlSensDelay    = 0.0,    -- seconds condition must be held before cut triggers (debounce)
 
     -- Recovery / response
     recoveryRate    = 3.0,    -- throttle recovery speed (units/s when releasing cut)
@@ -2451,11 +2452,12 @@ local _tc = {
 
   -- PID state
   pid = {
-    integral      = 0,
-    prevError     = 0,
-    derivFiltered = 0,  -- EMA-filtered derivative (reduces sensor noise)
-    cutTarget     = 0,  -- desired cut 0..1
-    cutActual     = 0,  -- smoothed actual cut applied
+    integral        = 0,
+    prevError       = 0,
+    derivFiltered   = 0,  -- EMA-filtered derivative (reduces sensor noise)
+    cutTarget       = 0,  -- desired cut 0..1
+    cutActual       = 0,  -- smoothed actual cut applied
+    awlTriggerTimer = 0,  -- debounce timer for AWL (seconds condition held)
   },
 
   -- Wheel classification cache (rebuilt when wheel count changes)
@@ -2734,17 +2736,23 @@ local function _tcUpdate(dt)
       local triggerAngle = (cfg.awlMethod == "both" or cfg.awlMethod == "pitch") and triggerPitch
 
       if triggerLift or triggerAngle then
-        local excess = 0
-        if triggerLift then
-          -- Base 0.6 + pitch-proportional increase, both scaled by aggression.
-          -- Previously: 0.6 was outside the aggression multiply → 60% cut even at low aggression. Fixed.
-          excess = (0.6 + (pitchDeg - cfg.awlTargetDeg) * 0.04) * cfg.awlAggression
-        else
-          excess = (pitchDeg - cfg.awlTargetDeg) * 0.06 * cfg.awlAggression
+        -- Debounce: condition must be held for awlSensDelay seconds before cut is allowed.
+        pid.awlTriggerTimer = pid.awlTriggerTimer + dt
+        if pid.awlTriggerTimer >= (cfg.awlSensDelay or 0) then
+          local excess = 0
+          if triggerLift then
+            -- Base 0.6 + pitch-proportional increase, both scaled by aggression.
+            -- Previously: 0.6 was outside the aggression multiply → 60% cut even at low aggression. Fixed.
+            excess = (0.6 + (pitchDeg - cfg.awlTargetDeg) * 0.04) * cfg.awlAggression
+          else
+            excess = (pitchDeg - cfg.awlTargetDeg) * 0.06 * cfg.awlAggression
+          end
+          awlCutWanted = math.max(0, math.min(1.0, excess))
+          state.awlActive = true
         end
-        awlCutWanted = math.max(0, math.min(1.0, excess))
-        state.awlActive = true
+        -- while timer is still accumulating: don't cut yet, don't clear awlActive either
       else
+        pid.awlTriggerTimer = 0
         state.awlActive = false
       end
     else
@@ -2803,6 +2811,7 @@ function M.setTractionConfig(jsonStr)
   if data.awlTargetDeg    ~= nil then c.awlTargetDeg   = math.max(0.1,  math.min(30.0, tonumber(data.awlTargetDeg) or c.awlTargetDeg)) end
   if data.awlAggression   ~= nil then c.awlAggression  = math.max(0.0,  math.min(1.0, tonumber(data.awlAggression) or c.awlAggression)) end
   if data.awlMinSpeedMps  ~= nil then c.awlMinSpeedMps = math.max(0.0,  tonumber(data.awlMinSpeedMps) or c.awlMinSpeedMps) end
+  if data.awlSensDelay    ~= nil then c.awlSensDelay   = math.max(0.0,  math.min(0.5, tonumber(data.awlSensDelay) or c.awlSensDelay)) end
   if data.recoveryRate    ~= nil then c.recoveryRate   = math.max(0.1,  math.min(20.0, tonumber(data.recoveryRate) or c.recoveryRate)) end
   if data.attackRate      ~= nil then c.attackRate     = math.max(1.0,  math.min(50.0, tonumber(data.attackRate)   or c.attackRate))   end
   if data.atcMinThrottle  ~= nil then c.atcMinThrottle = math.max(0.0,  math.min(0.90, tonumber(data.atcMinThrottle) or c.atcMinThrottle)) end

@@ -167,6 +167,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
               awlTargetDeg:   $scope.tc.awlTargetDeg,
               awlAggression:  $scope.tc.awlAggression,
               awlMinSpeedKph: $scope.tc.awlMinSpeedKph,
+              awlSensDelayMs: $scope.tc.awlSensDelayMs,
               recoveryRate:   $scope.tc.recoveryRate,
               attackRate:     $scope.tc.attackRate,
               atcMinThrottle: $scope.tc.atcMinThrottle,
@@ -216,6 +217,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = +tc.awlTargetDeg;
             if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = +tc.awlAggression;
             if (tc.awlMinSpeedKph !== undefined) $scope.tc.awlMinSpeedKph = +tc.awlMinSpeedKph;
+            if (tc.awlSensDelayMs !== undefined) $scope.tc.awlSensDelayMs = +tc.awlSensDelayMs;
             if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
             if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
             if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = +tc.atcMinThrottle;
@@ -1643,6 +1645,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
                 if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = tc.awlTargetDeg;
                 if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = Math.round(tc.awlAggression  * 100);
                 if (tc.awlMinSpeedMps !== undefined) $scope.tc.awlMinSpeedKph = Math.round(tc.awlMinSpeedMps * 3.6);
+                if (tc.awlSensDelay   !== undefined) $scope.tc.awlSensDelayMs = Math.round(tc.awlSensDelay   * 1000);
                 if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = tc.recoveryRate;
                 if (tc.attackRate     !== undefined) $scope.tc.attackRate     = tc.attackRate;
                 if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = Math.round(tc.atcMinThrottle * 100);
@@ -1713,6 +1716,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         awlTargetDeg:   1.5,
         awlAggression:  80,
         awlMinSpeedKph: 36,
+        awlSensDelayMs: 0,     // ms condition must be held before AWL fires (0–500)
         recoveryRate:   3.0,
         attackRate:     12,
         atcMinThrottle: 25,    // percent floor (0–90), default 25 = 75% max cut
@@ -1746,6 +1750,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           awlTargetDeg:   t.awlTargetDeg,
           awlAggression:  t.awlAggression / 100,
           awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
+          awlSensDelay:   t.awlSensDelayMs / 1000,
           recoveryRate:   t.recoveryRate,
           attackRate:     t.attackRate,
           atcMinThrottle: t.atcMinThrottle / 100,
@@ -1772,6 +1777,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           awlTargetDeg:   t.awlTargetDeg,
           awlAggression:  t.awlAggression / 100,
           awlMinSpeedMps: t.awlMinSpeedKph / 3.6,
+          awlSensDelay:   t.awlSensDelayMs / 1000,
           recoveryRate:   t.recoveryRate,
           attackRate:     t.attackRate,
           atcMinThrottle: t.atcMinThrottle / 100,
