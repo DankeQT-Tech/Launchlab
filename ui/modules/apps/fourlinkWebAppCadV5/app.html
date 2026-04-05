@@ -1200,15 +1200,20 @@ label,
   font-weight:600;
   position:relative; cursor:default;
 }
+.fl-tune-label[data-tip]:hover {
+  overflow:visible;
+}
 .fl-tune-label[data-tip]:hover::after {
   content: attr(data-tip);
-  position:absolute; left:0; top:calc(100% + 4px); z-index:999;
+  position:absolute; left:0; top:calc(100% + 4px); z-index:9999;
   background:rgba(18,22,30,0.97); color:#d6dce8;
   font-size:8px; font-weight:400; line-height:1.5;
   padding:5px 8px; border-radius:4px; border:1px solid rgba(255,255,255,0.08);
-  white-space:normal; width:200px; pointer-events:none;
+  white-space:normal; width:210px; pointer-events:none;
   box-shadow:0 4px 16px rgba(0,0,0,0.6);
+  overflow:hidden;
 }
+.fl-tune-row { overflow:visible; }
 .fl-tune-slider-wrap {
   flex:1; min-width:60px; position:relative; height:18px;
   display:flex; align-items:center;
