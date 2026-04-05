@@ -156,32 +156,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             useMetric:        $scope.useMetric,
             tuneSuperCat:     $scope.tuneSuperCatActive,
             logOptions:       $scope.logOptions,
-            tc: {
-              atcEnabled:     $scope.tc.atcEnabled,
-              atcTargetSlip:  $scope.tc.atcTargetSlip,
-              atcAggression:  $scope.tc.atcAggression,
-              atcMinSpeedKph: $scope.tc.atcMinSpeedKph,
-              atcCutStyle:    $scope.tc.atcCutStyle,
-              awlEnabled:     $scope.tc.awlEnabled,
-              awlMethod:      $scope.tc.awlMethod,
-              awlTargetDeg:   $scope.tc.awlTargetDeg,
-              awlAggression:  $scope.tc.awlAggression,
-              awlMinSpeedKph: $scope.tc.awlMinSpeedKph,
-              awlSensDelayMs: $scope.tc.awlSensDelayMs,
-              recoveryRate:   $scope.tc.recoveryRate,
-              attackRate:     $scope.tc.attackRate,
-              atcMinThrottle: $scope.tc.atcMinThrottle,
-            },
-            shifter: {
-              enabled:            $scope.shifter.enabled,
-              shift12RPM:         $scope.shifter.shift12RPM,
-              shift23RPM:         $scope.shifter.shift23RPM,
-              shift34RPM:         $scope.shifter.shift34RPM,
-              shift45RPM:         $scope.shifter.shift45RPM,
-              shift56RPM:         $scope.shifter.shift56RPM,
-              minThrottlePct:     $scope.shifter.minThrottlePct,
-              minShiftIntervalMs: $scope.shifter.minShiftIntervalMs,
-            },
             logEnabledKeys: $scope.logSignals.filter(function(s) { return s.enabled; }).map(function(s) { return s.key; }),
             logGroupOpen:   Object.assign({}, $scope.logSignalGroupOpen)
           };
@@ -207,34 +181,6 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (lo.stopDistanceM            !== undefined) $scope.logOptions.stopDistanceM            = +lo.stopDistanceM;
             if (lo.xAxisMode                !== undefined) $scope.logOptions.xAxisMode               = lo.xAxisMode;
           }
-          if (s.tc) {
-            var tc = s.tc;
-            if (tc.atcEnabled     !== undefined) $scope.tc.atcEnabled     = !!tc.atcEnabled;
-            if (tc.atcTargetSlip  !== undefined) $scope.tc.atcTargetSlip  = +tc.atcTargetSlip;
-            if (tc.atcAggression  !== undefined) $scope.tc.atcAggression  = +tc.atcAggression;
-            if (tc.atcMinSpeedKph !== undefined) $scope.tc.atcMinSpeedKph = +tc.atcMinSpeedKph;
-            if (tc.atcCutStyle    !== undefined) $scope.tc.atcCutStyle    = tc.atcCutStyle;
-            if (tc.awlEnabled     !== undefined) $scope.tc.awlEnabled     = !!tc.awlEnabled;
-            if (tc.awlMethod      !== undefined) $scope.tc.awlMethod      = tc.awlMethod;
-            if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = +tc.awlTargetDeg;
-            if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = +tc.awlAggression;
-            if (tc.awlMinSpeedKph !== undefined) $scope.tc.awlMinSpeedKph = +tc.awlMinSpeedKph;
-            if (tc.awlSensDelayMs !== undefined) $scope.tc.awlSensDelayMs = +tc.awlSensDelayMs;
-            if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
-            if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
-            if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = +tc.atcMinThrottle;
-          }
-          if (s.shifter) {
-            var sh = s.shifter;
-            if (sh.enabled            !== undefined) $scope.shifter.enabled            = !!sh.enabled;
-            if (sh.shift12RPM         !== undefined) $scope.shifter.shift12RPM         = +sh.shift12RPM;
-            if (sh.shift23RPM         !== undefined) $scope.shifter.shift23RPM         = +sh.shift23RPM;
-            if (sh.shift34RPM         !== undefined) $scope.shifter.shift34RPM         = +sh.shift34RPM;
-            if (sh.shift45RPM         !== undefined) $scope.shifter.shift45RPM         = +sh.shift45RPM;
-            if (sh.shift56RPM         !== undefined) $scope.shifter.shift56RPM         = +sh.shift56RPM;
-            if (sh.minThrottlePct     !== undefined) $scope.shifter.minThrottlePct     = +sh.minThrottlePct;
-            if (sh.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = +sh.minShiftIntervalMs;
-          }
           if (s.logEnabledKeys && s.logEnabledKeys.length) {
             var _enabledSet = {};
             for (var ei = 0; ei < s.logEnabledKeys.length; ei++) _enabledSet[s.logEnabledKeys[ei]] = true;
@@ -251,6 +197,71 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       _lsRestore();
       // Sync metric preference into Lua immediately after restore so settings.json stays consistent
       try { bngApi.engineLua('extensions.fourlinkWebApp && extensions.fourlinkWebApp.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'); } catch(e) {}
+
+      // ─── Per-vehicle TC + Shifter persistence ────────────────────────────
+      var _LS_VEH_KEY = '4link_vehicles_v1';
+      var _activeVehicleId = null;
+
+      function _readVehicleStore() {
+        try { return JSON.parse(localStorage.getItem(_LS_VEH_KEY)) || {}; } catch(e) { return {}; }
+      }
+      function _saveVehicleConfig() {
+        if (!_activeVehicleId) return;
+        try {
+          var store = _readVehicleStore();
+          var t = $scope.tc, s = $scope.shifter;
+          store[_activeVehicleId] = {
+            tc: {
+              atcEnabled: t.atcEnabled, atcTargetSlip: t.atcTargetSlip, atcAggression: t.atcAggression,
+              atcMinSpeedKph: t.atcMinSpeedKph, atcCutStyle: t.atcCutStyle,
+              awlEnabled: t.awlEnabled, awlMethod: t.awlMethod, awlTargetDeg: t.awlTargetDeg,
+              awlAggression: t.awlAggression, awlMinSpeedKph: t.awlMinSpeedKph,
+              awlSensDelayMs: t.awlSensDelayMs, recoveryRate: t.recoveryRate,
+              attackRate: t.attackRate, atcMinThrottle: t.atcMinThrottle
+            },
+            shifter: {
+              enabled: s.enabled, shift12RPM: s.shift12RPM, shift23RPM: s.shift23RPM,
+              shift34RPM: s.shift34RPM, shift45RPM: s.shift45RPM, shift56RPM: s.shift56RPM,
+              minThrottlePct: s.minThrottlePct, minShiftIntervalMs: s.minShiftIntervalMs
+            }
+          };
+          localStorage.setItem(_LS_VEH_KEY, JSON.stringify(store));
+        } catch(e) {}
+      }
+      function _loadVehicleConfig(vehicleId) {
+        if (!vehicleId) return;
+        var store = _readVehicleStore();
+        if (!store[vehicleId]) return; // unknown vehicle — keep defaults
+        var v = store[vehicleId];
+        if (v.tc) {
+          var tc = v.tc;
+          if (tc.atcEnabled     !== undefined) $scope.tc.atcEnabled     = !!tc.atcEnabled;
+          if (tc.atcTargetSlip  !== undefined) $scope.tc.atcTargetSlip  = +tc.atcTargetSlip;
+          if (tc.atcAggression  !== undefined) $scope.tc.atcAggression  = +tc.atcAggression;
+          if (tc.atcMinSpeedKph !== undefined) $scope.tc.atcMinSpeedKph = +tc.atcMinSpeedKph;
+          if (tc.atcCutStyle    !== undefined) $scope.tc.atcCutStyle    = tc.atcCutStyle;
+          if (tc.awlEnabled     !== undefined) $scope.tc.awlEnabled     = !!tc.awlEnabled;
+          if (tc.awlMethod      !== undefined) $scope.tc.awlMethod      = tc.awlMethod;
+          if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = +tc.awlTargetDeg;
+          if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = +tc.awlAggression;
+          if (tc.awlMinSpeedKph !== undefined) $scope.tc.awlMinSpeedKph = +tc.awlMinSpeedKph;
+          if (tc.awlSensDelayMs !== undefined) $scope.tc.awlSensDelayMs = +tc.awlSensDelayMs;
+          if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
+          if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
+          if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = +tc.atcMinThrottle;
+        }
+        if (v.shifter) {
+          var sh = v.shifter;
+          if (sh.enabled            !== undefined) $scope.shifter.enabled            = !!sh.enabled;
+          if (sh.shift12RPM         !== undefined) $scope.shifter.shift12RPM         = +sh.shift12RPM;
+          if (sh.shift23RPM         !== undefined) $scope.shifter.shift23RPM         = +sh.shift23RPM;
+          if (sh.shift34RPM         !== undefined) $scope.shifter.shift34RPM         = +sh.shift34RPM;
+          if (sh.shift45RPM         !== undefined) $scope.shifter.shift45RPM         = +sh.shift45RPM;
+          if (sh.shift56RPM         !== undefined) $scope.shifter.shift56RPM         = +sh.shift56RPM;
+          if (sh.minThrottlePct     !== undefined) $scope.shifter.minThrottlePct     = +sh.minThrottlePct;
+          if (sh.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = +sh.minShiftIntervalMs;
+        }
+      }
 
       // ─────────────────────────────────────────────
       // NAV / HELPERS
@@ -804,6 +815,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
         // Spara alltid senaste TC-config i GE innan respawn så att timern kan skicka om den
         _sendTCConfig();
         _applyShifterConfig();
+        _saveVehicleConfig();
         bngApi.engineLua(
           'extensions.fourlinkWebApp.applyTuningVars(\'' +
           JSON.stringify(out).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
@@ -993,6 +1005,7 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           if (tc.recoveryRate    !== undefined) $scope.tc.recoveryRate    = +tc.recoveryRate;
           if (tc.attackRate      !== undefined) $scope.tc.attackRate      = +tc.attackRate;
           _sendTCConfig();
+          _saveVehicleConfig();
         }
         setTimeout(function() {
           var sliders = document.querySelectorAll('.fl-tune-slider');
@@ -1607,6 +1620,13 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       var unListenData = $scope.$on('FourLinkUpdate', function(event, d) {
         if (!d) return;
         _commitScope(function() {
+          // Detect vehicle switch — load saved config or reset to defaults
+          if (d.vehicleId && d.vehicleId !== _activeVehicleId) {
+            _activeVehicleId = d.vehicleId;
+            _loadVehicleConfig(_activeVehicleId);
+            _sendTCConfig();
+            _applyShifterConfig();
+          }
           $scope.data = d;
           if (d.presets) {
             $scope.presets = d.presets;
@@ -1647,26 +1667,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
             if (ss.logStopAtDistance    !== undefined) $scope.logOptions.stopAtDistance        = !!ss.logStopAtDistance;
             if (ss.logStopDistanceM     !== undefined) { $scope.logOptions.stopDistanceM = +ss.logStopDistanceM; $scope.syncLogStopDistanceDisplay(); }
             // NOTE: useMetric is intentionally NOT restored from Lua — localStorage is the sole source of truth
-            // If Lua has a TC config, parse it back into the sliders
-            if (ss.tcConfig) {
-              try {
-                var tc = JSON.parse(ss.tcConfig);
-                if (tc.atcEnabled     !== undefined) $scope.tc.atcEnabled     = !!tc.atcEnabled;
-                if (tc.awlEnabled     !== undefined) $scope.tc.awlEnabled     = !!tc.awlEnabled;
-                if (tc.atcTargetSlip  !== undefined) $scope.tc.atcTargetSlip  = Math.round(tc.atcTargetSlip  * 100);
-                if (tc.atcAggression  !== undefined) $scope.tc.atcAggression  = Math.round(tc.atcAggression  * 100);
-                if (tc.atcMinSpeedMps !== undefined) $scope.tc.atcMinSpeedKph = Math.round(tc.atcMinSpeedMps * 3.6);
-                if (tc.atcCutStyle    !== undefined) $scope.tc.atcCutStyle    = tc.atcCutStyle;
-                if (tc.awlMethod      !== undefined) $scope.tc.awlMethod      = tc.awlMethod;
-                if (tc.awlTargetDeg   !== undefined) $scope.tc.awlTargetDeg   = tc.awlTargetDeg;
-                if (tc.awlAggression  !== undefined) $scope.tc.awlAggression  = Math.round(tc.awlAggression  * 100);
-                if (tc.awlMinSpeedMps !== undefined) $scope.tc.awlMinSpeedKph = Math.round(tc.awlMinSpeedMps * 3.6);
-                if (tc.awlSensDelay   !== undefined) $scope.tc.awlSensDelayMs = Math.round(tc.awlSensDelay   * 1000);
-                if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = tc.recoveryRate;
-                if (tc.attackRate     !== undefined) $scope.tc.attackRate     = tc.attackRate;
-                if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = Math.round(tc.atcMinThrottle * 100);
-              } catch(e) {}
-            }
+            // Per-vehicle store is authoritative for TC+shifter — override whatever Lua had
+            _loadVehicleConfig(_activeVehicleId);
             _applyShifterConfig();
             _lsSave();
           }
