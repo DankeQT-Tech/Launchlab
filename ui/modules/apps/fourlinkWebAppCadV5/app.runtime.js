@@ -593,10 +593,13 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
           });
         }
         $scope.tuneSuperCats = newSuperCats;
-        // Auto-select first non-empty super-cat tab
+        // Auto-select first non-empty super-cat tab — but only if the current
+        // active one doesn't exist in the new list (preserves restored selection).
         var _firstSc = newSuperCats[0];
         for (var si = 0; si < newSuperCats.length; si++) { if (newSuperCats[si].groups.length) { _firstSc = newSuperCats[si]; break; } }
-        if (_firstSc) $scope.tuneSuperCatActive = _firstSc.id;
+        var _activeExists = false;
+        for (var si = 0; si < newSuperCats.length; si++) { if (newSuperCats[si].id === $scope.tuneSuperCatActive) { _activeExists = true; break; } }
+        if (_firstSc && !_activeExists) $scope.tuneSuperCatActive = _firstSc.id;
         // ────────────────────────────────────────────────────────────────
 
         // Set slider min/max/value as JS properties after DOM renders
@@ -845,8 +848,8 @@ angular.module('beamng.apps').directive('fourlinkWebAppCadV5', ['$timeout', '$te
       };
 
       $scope.activePresetName = ''; // name of last loaded preset (shown on Reset button)
-      $scope.tuneSuperCatActive = 'engine';
-      $scope.setTuneSuperCat = function(id) { $scope.tuneSuperCatActive = id; };
+      if (!$scope.tuneSuperCatActive) $scope.tuneSuperCatActive = 'engine';
+      $scope.setTuneSuperCat = function(id) { $scope.tuneSuperCatActive = id; _lsSave(); };
       $scope.tuneSuperCats = [
         { id: 'engine',     label: 'Engine',     icon: '\u26A1', groups: [] },
         { id: 'drivetrain', label: 'Drivetrain', icon: '\u25B2', groups: [] },
