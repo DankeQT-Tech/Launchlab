@@ -1482,16 +1482,6 @@ label,
   position:fixed; top:0; left:0; right:0; bottom:0; z-index:9998;
 }
 
-/* --- DEBUG --- */
-.fl-debug-content { flex:1; overflow:auto; padding:10px }
-.fl-debug-pre {
-  background:rgba(255,255,255,0.02);
-  border:1px solid var(--border);
-  border-radius:var(--r-md); padding:14px;
-  font-family:'Cascadia Code','Consolas',monospace; font-size:9.5px;
-  color:var(--text-2); white-space:pre; overflow:auto; tab-size:2
-}
-
 /* --- SCROLLBAR --- */
 ::-webkit-scrollbar { width:3px; height:3px }
 ::-webkit-scrollbar-track { background:transparent }
@@ -1556,12 +1546,6 @@ label,
         <span class="fl-nav-icon">&#9881;</span>
         <span class="fl-nav-label">Tune</span>
       </a>
-      <!--
-      <a class="fl-nav-item" ng-class="{active: tab==='debug'}" ng-click="setTab('debug')">
-        <span class="fl-nav-icon">&#9632;</span>
-        <span class="fl-nav-label">DBG</span>
-      </a>
-      -->
     </aside>
 
     <div class="fl-main">
@@ -2266,21 +2250,6 @@ label,
             No tuning variables available for this vehicle.
           </div>
         </div>
-
-        <!-- DEBUG TAB -->
-        <!--
-        <div class="fl-tab-panel" ng-show="tab==='debug'">
-          <div class="fl-panel-header">
-            <span class="fl-panel-title">Debug &mdash; Raw Packet</span>
-            <div class="fl-panel-actions">
-              <button class="fl-btn" ng-click="copyDebug()">Copy</button>
-            </div>
-          </div>
-          <div class="fl-debug-content">
-            <pre class="fl-debug-pre" id="fl-debug-pre">{{ data | json }}</pre>
-          </div>
-        </div>
-        -->
 
       </div>
     </div>

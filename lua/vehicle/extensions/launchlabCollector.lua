@@ -2620,22 +2620,22 @@ local function _tcGetPitchDeg()
   return 0
 end
 
--- BEKRÄFTAT från BeamNG källkod (combustionEngine.lua rad 733):
--- Motorn läser: electrics.values[device.electricsThrottleName] (default = "throttle")
--- input.updateGFX sätter electrics.values.throttle = driver_pedal varje frame.
--- Vår extension's updateGFX körs EFTER input.updateGFX — vi kan skriva
--- electrics.values.throttle direkt och det är vad motorn läser i physics-ticken.
+-- CONFIRMED from BeamNG source (combustionEngine.lua line 733):
+-- Engine reads: electrics.values[device.electricsThrottleName] (default = "throttle")
+-- input.updateGFX sets electrics.values.throttle = driver_pedal every frame.
+-- Our extension's updateGFX runs AFTER input.updateGFX — we can write
+-- electrics.values.throttle directly and that is what the engine reads in the physics tick.
 local _tcPhysTicks = 0
-local _tcCutActual  = 0   -- cut-fraction, sätts av _tcApplyCut
-local _tcDriverPedal = 0  -- förarens pedal, samplas FÖRE cut i _tcUpdate
+local _tcCutActual  = 0   -- cut fraction, set by _tcApplyCut
+local _tcDriverPedal = 0  -- driver's pedal, sampled BEFORE cut in _tcUpdate
 
 local function _tcApplyCut(cutFraction)
   _tcCutActual = cutFraction
   if cutFraction <= 0.002 then return end
   local maxCut = 1.0 - (_tc.cfg.atcMinThrottle or 0.25)
   local reduced = _tcDriverPedal * (1.0 - math.min(cutFraction, maxCut))
-  -- Skriv till electrics.values.throttle — DETTA är vad combustionEngine läser.
-  -- Görs i updateGFX-kontexten, efter input.updateGFX har satt driver-värdet.
+  -- Write to electrics.values.throttle — THIS is what combustionEngine reads.
+  -- Done in updateGFX context, after input.updateGFX has set the driver's value.
   if electrics and electrics.values then
     electrics.values.throttle = math.min(electrics.values.throttle or _tcDriverPedal, reduced)
   end
@@ -2643,10 +2643,10 @@ end
 
 -- Main TC update — called every frame from updateGFX
 local function _tcUpdate(dt)
-  -- Sampla förarens ORÖRDA pedal från electrics.values.throttle_input.
-  -- BeamNG skriver throttle_input varje frame i input.updateGFX (via inputNameCache).
-  -- Vi skriver aldrig till throttle_input — bara till throttle — så detta är alltid
-  -- förarens faktiska hw-pedal oavsett om vår cut råkar ha ändrat throttle eller input.throttle.
+  -- Sample the driver's UNTOUCHED pedal from electrics.values.throttle_input.
+  -- BeamNG writes throttle_input every frame in input.updateGFX (via inputNameCache).
+  -- We never write to throttle_input — only to throttle — so this is always
+  -- the driver's actual hw pedal regardless of whether our cut changed throttle or input.throttle.
   _tcDriverPedal = (electrics and electrics.values and electrics.values.throttle_input) or
                    (input and input.throttle) or 0
 
@@ -2852,15 +2852,15 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 
 function M.update(dt)
-  -- electrics.values.throttle sätts varje GFX-frame av input.updateGFX.
-  -- Det värdet kvarstår för alla physics sub-steps (läses varje updateTorque-anrop).
-  -- Vi behöver inte upprepa skrivningen per physics-tick — allt görs i updateGFX.
+  -- electrics.values.throttle is set every GFX frame by input.updateGFX.
+  -- That value persists for all physics sub-steps (read every updateTorque call).
+  -- We don't need to repeat the write per physics tick — everything is done in updateGFX.
   _tcPhysTicks = _tcPhysTicks + 1
 end
 
 function M.updateGFX(dt)
-  -- ── Traction Control System — körs FÖRST så att electrics.values.throttle
-  --    redan är reducerat när tryCollectNow snappar throttle-värdet nedan ──
+  -- ── Traction Control System — runs FIRST so that electrics.values.throttle
+  --    is already reduced when tryCollectNow snaps the throttle value below ──
   local tcOk, tcErr = pcall(_tcUpdate, dt)
   if not tcOk then
     _tc.state.error = tostring(tcErr)

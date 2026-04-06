@@ -1889,7 +1889,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         unListenData();
         unListenLog();
         unListenShifter();
-        unListenTC();
         if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
         if (_geomView.detach) _geomView.detach();
         if (_logPlotView.detach) _logPlotView.detach();
@@ -1989,9 +1988,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.applyTCTuning = _sendTCTuning;
 
       $scope.openDropdown = null;
-
-      // TC state now arrives via d.tc inside FourLinkUpdate (see above)
-      var unListenTC = function() {};
 
       // ─────────────────────────────────────────────
       var _shifterHasLoaded = false;
@@ -3498,76 +3494,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           circlePx(upper, mountR, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.20)', 1);
           circlePx(lower, mountR, _cssVar('--plate-bolt', 'rgba(228,232,238,0.78)'), 'rgba(0,0,0,0.20)', 1);
         }
-        function drawGhostChassisMount(uc, lc, outerDir) {
-          if (!uc || !lc) return null;
-          outerDir = outerDir >= 0 ? 1 : -1;
-          var topY = Math.min(uc.y, lc.y);
-          var botY = Math.max(uc.y, lc.y);
-          var span = Math.max(22, botY - topY);
-          var baseX = outerDir > 0 ? Math.max(uc.x, lc.x) + 2 : Math.min(uc.x, lc.x) - 2;
-          var depth = Math.max(16, Math.min(28, span * 0.42));
-          var top = topY - span * 0.22;
-          var bottom = botY + span * 0.22;
-          var cornerX = depth * 0.72;
-          function px(offset) { return baseX + outerDir * offset; }
-
-          polyFill([
-            { x: px(depth),   y: top },
-            { x: px(5),       y: top + 1 },
-            { x: px(0),       y: uc.y - 10 },
-            { x: px(0),       y: lc.y + 10 },
-            { x: px(5),       y: bottom - 1 },
-            { x: px(cornerX), y: bottom },
-            { x: px(depth),   y: bottom - span * 0.08 }
-          ], 'rgba(222,228,236,0.045)', 'rgba(220,228,238,0.16)', 1.0);
-
-          linePx(
-            { x: px(depth - 2), y: top + 5 },
-            { x: px(8), y: top + 8 },
-            'rgba(255,255,255,0.12)',
-            1,
-            [3, 5],
-            'round'
-          );
-
-          drawPlateHoleColumn(px(depth * 0.52), uc.y - span * 0.12, lc.y + span * 0.12, 4, 2.1);
-          circlePx({ x: px(1.5), y: uc.y }, 2.8, 'rgba(235,239,244,0.18)', 'rgba(255,255,255,0.10)', 0.9);
-          circlePx({ x: px(1.5), y: lc.y }, 2.8, 'rgba(235,239,244,0.18)', 'rgba(255,255,255,0.10)', 0.9);
-          return { innerX: px(0), outerX: px(depth), top: top, bottom: bottom, outerDir: outerDir };
-        }
-        function drawGhostAxleMount(pinion, ua, la, outerDir) {
-          if (!pinion) return null;
-          outerDir = outerDir >= 0 ? 1 : -1;
-          var span = (ua && la) ? Math.max(34, Math.abs(la.y - ua.y)) : 72;
-          var holeR = Math.max(8, Math.min(16, span * 0.23));
-          var top = pinion.y - span * 0.78;
-          var bottom = pinion.y + span * 0.68;
-          var innerOffset = holeR + 7;
-          var outerOffset = Math.max(innerOffset + 18, span * 0.62);
-          function px(offset) { return pinion.x + outerDir * offset; }
-
-          polyFill([
-            { x: px(innerOffset * 0.55), y: top + 10 },
-            { x: px(innerOffset * 0.95), y: top + 2 },
-            { x: px(outerOffset),        y: top + 14 },
-            { x: px(outerOffset),        y: bottom - 14 },
-            { x: px(innerOffset),        y: bottom - 2 },
-            { x: px(innerOffset * 0.52), y: bottom - 10 },
-            { x: px(0),                  y: pinion.y + holeR * 0.62 },
-            { x: px(0),                  y: pinion.y - holeR * 0.62 }
-          ], 'rgba(214,220,228,0.040)', 'rgba(220,228,238,0.15)', 1.0);
-
-          circlePx(pinion, holeR + 2.2, 'rgba(255,255,255,0.025)', null, null);
-          circlePx(pinion, holeR, 'rgba(18,22,28,0.24)', 'rgba(255,255,255,0.10)', 1.0);
-
-          if (ua && la) {
-            drawPlateHoleColumn(px(innerOffset * 0.95), ua.y - span * 0.06, la.y + span * 0.06, 4, 2.0);
-          } else {
-            drawPlateHoleColumn(px(innerOffset * 0.95), pinion.y - span * 0.30, pinion.y + span * 0.30, 4, 2.0);
-          }
-          drawPlateHoleColumn(px(outerOffset - 5), pinion.y - holeR * 0.45, pinion.y + holeR * 0.70, 4, 1.8);
-          return { top: top, bottom: bottom, outerDir: outerDir, hole: pinion, holeR: holeR };
-        }
         setLayer('grid', 'major');
         var gridCol = _cssVar('--canvas-grid', 'rgba(255,255,255,0.04)');
         for (var gx = 0; gx < W; gx += 32) linePx({ x: gx, y: 0 }, { x: gx, y: H }, gridCol, 0.5);
@@ -3925,10 +3851,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         }
         var wheelAxlePx = sc(0, rr);
 
-        setLayer('construction', 'ghost-mounts');
-        // drawGhostChassisMount(primaryUcPx, primaryLcPx, chassisOuterDir);
-        // drawGhostAxleMount(pinionPx || wheelAxlePx, primaryUaPx, primaryLaPx, axleOuterDir);
-
         // Chassis underbody line + tire arc — connected seamlessly
         {
           setLayer('construction', 'chassis-floor');
@@ -4113,31 +4035,20 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           return $scope.useMetric ? Math.abs(ms) * 3.6 : Math.abs(ms) * 2.23694;
         }
 
-        function toDistanceAxis(m) {
-          if (m === null || m === undefined || isNaN(m)) return null;
-          return $scope.useMetric ? m : m * 3.28084;
-        }
-
         function axisValue(row) {
           if (!row) return null;
           if (axisMode === 'speed') return toSpeedAxis(row.speed_mps);
-          if (axisMode === 'rpm') return row.engineRpm !== undefined ? parseFloat(row.engineRpm) : null;
-          if (axisMode === 'distance') return toDistanceAxis(row.distance_m);
           return row.t !== undefined ? parseFloat(row.t) : null;
         }
 
         function axisLabel() {
           if (axisMode === 'speed') return 'SPEED';
-          if (axisMode === 'rpm') return 'RPM';
-          if (axisMode === 'distance') return 'DISTANCE';
           return 'TIME';
         }
 
         function axisValueLabel(v) {
           if (v === null || v === undefined || isNaN(v)) return 'n/a';
           if (axisMode === 'speed') return v.toFixed(1) + ($scope.useMetric ? ' km/h' : ' mph');
-          if (axisMode === 'rpm') return v.toFixed(0) + ' rpm';
-          if (axisMode === 'distance') return v.toFixed(1) + ($scope.useMetric ? ' m' : ' ft');
           return v.toFixed(1) + ' s';
         }
 

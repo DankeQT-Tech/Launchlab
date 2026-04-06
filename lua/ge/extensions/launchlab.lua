@@ -309,8 +309,8 @@ M.savePresetsJson = function(jsonStr)
 end
 
 M.requestPresets = function()
-  -- Anropas av UI vid app-start för att få presets skickade även om dirty redan konsumerats
-  _tunePresets = nil  -- tvinga omladd från fil
+  -- Called by UI on app start to ensure presets are sent even if dirty flag was already consumed
+  _tunePresets = nil  -- force reload from file
   _presetsDirty = true
 end
 
@@ -921,9 +921,9 @@ end
 function M.on4linkBarBeamDetect() end  -- handled by the collector side
 
 -- ─── Main loop ───────────────────────────────────────────────────────────────
--- TC-config återskickas efter veh:respawn() i applyTuningVars
+-- TC config is re-sent after veh:respawn() in applyTuningVars
 local _respawnTCResendTimer  = nil
-local _lastEcuConfig         = nil  -- senaste ECU JSON, återskickas efter respawn
+local _lastEcuConfig         = nil  -- last ECU JSON, re-sent after respawn
 local _respawnEcuResendTimer = nil
 
 function M.onResetGameplay(playerID)
@@ -955,7 +955,7 @@ function M.onUpdate(dt)
     forceRefresh = false
   end
 
-  -- Återskicka TC-config efter respawn (vehicle Lua hinner ladda innan timern löper ut)
+  -- Re-send TC config after respawn (vehicle Lua has time to load before timer expires)
   if _respawnTCResendTimer then
     _respawnTCResendTimer = _respawnTCResendTimer - (dt or 0)
     if _respawnTCResendTimer <= 0 then
@@ -972,7 +972,7 @@ function M.onUpdate(dt)
     end
   end
 
-  -- Återskicka ECU timing-config efter respawn
+  -- Re-send ECU timing config after respawn
   if _respawnEcuResendTimer then
     _respawnEcuResendTimer = _respawnEcuResendTimer - (dt or 0)
     if _respawnEcuResendTimer <= 0 then
@@ -1028,7 +1028,7 @@ function M.onUpdate(dt)
       payload.tuningVars = lastTuningVars  -- always present if vehicle has vars
       payload.tc = lastTCState            -- traction control live state
       local p = _presetsPayload()
-      if p then payload.presets = p end  -- bara skickat när dirty (efter reload/save)
+      if p then payload.presets = p end  -- only sent when dirty (after reload/save)
       if _settingsDirty then
         payload.savedSettings = {
           tcConfig             = _lastTCConfig,
@@ -1049,8 +1049,8 @@ end
 
 -- ─── JS public API (called via bngApi.engineLua from app.js) ─────────────────
 function M.refresh()
-  _loadSettings()   -- återställ TC-config + log-options från disk efter reload
-  -- Återskicka TC-config till vehicle (det kan ha försvunnit vid GE-reload)
+  _loadSettings()   -- restore TC config + log options from disk after reload
+  -- Re-send TC config to vehicle (may have been lost during GE reload)
   if _lastTCConfig then _respawnTCResendTimer = 0.3 end
   if _lastEcuConfig then _respawnEcuResendTimer = 0.3 end
   forceRefresh = true
@@ -1114,14 +1114,14 @@ function M.applyTuningVars(varsJson)
   local veh = be and be:getPlayerVehicle(0)
   if veh then veh:respawn(serialize(cfg)) end
   _tuningVarsDirty = true
-  _respawnTCResendTimer  = 0.5  -- vehicle Lua hinner initieras innan config skickas
+  _respawnTCResendTimer  = 0.5  -- vehicle Lua has time to initialize before config is sent
   if _lastEcuConfig then _respawnEcuResendTimer = 0.5 end
 end
 
 -- Send traction control config to vehicle extension
 function M.setTractionConfig(jsonStr)
   if type(jsonStr) ~= "string" then return end
-  _lastTCConfig = jsonStr  -- spara för återanvändning efter respawn
+  _lastTCConfig = jsonStr  -- save for re-use after respawn
   _saveSettings()
   local veh = be and be:getPlayerVehicle(0)
   if not veh then return end
