@@ -3810,6 +3810,20 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
 
         setLayer('ground', 'baseline');
         line(minY, 0, maxY, 0, 'rgba(180,186,200,0.18)', 1);
+        // Ground fill — fades downward to give a sense of solid ground
+        var _gfDepth = Math.max(28, H * 0.10);
+        var _gfL = sc(minY, 0);
+        var _gfR = sc(maxY, 0);
+        var _gfLeft = Math.min(_gfL.x, _gfR.x);
+        var _gfTop = _gfL.y;
+        var _gfW = Math.abs(_gfR.x - _gfL.x);
+        var _gfId = uid + '-gf';
+        addLinearGradient(_gfId, _gfLeft, _gfTop, _gfLeft, _gfTop + _gfDepth, [
+          [0,    'rgba(90,80,62,0.22)'],
+          [0.55, 'rgba(70,62,47,0.08)'],
+          [1,    'rgba(55,48,36,0)']
+        ]);
+        rectPx(_gfLeft, _gfTop, _gfW, _gfDepth, 0, 'url(#' + _gfId + ')');
         var hatchLeft = Math.min(frontPx.x, rearPx.x);
         var hatchRight = Math.max(frontPx.x, rearPx.x);
         var hStep = Math.max(14, (hatchRight - hatchLeft + 60) / 14);
