@@ -92,7 +92,7 @@ local function buildAx4Neighborhood(ax4Name, basis, origin)
 end
 
 local M = {}
-local fourlinkSel = nil
+local launchlabSel = nil
 local tuningSnapshotRuntime = { hash = nil, data = nil }
 
 local IN_TO_M = 1 / 39.37007874015748
@@ -229,7 +229,7 @@ local function pickRx2Alias(nodesWorld, side)
   return nil
 end
 
-local function detect4linkSel(nodesWorld, basis, origin)
+local function detectLaunchlabSel(nodesWorld, basis, origin)
   local function have(name) return nodesWorld and nodesWorld[name] ~= nil end
   local left = have("rx1l") and have("axshl") and have("ax4l")
   local right = have("rx1r") and have("axshr") and have("ax4r")
@@ -584,7 +584,7 @@ local function detectSuspensionBeams()
   return out
 end
 
-local function detect4LinkBarBeams()
+local function detectLaunchlabBarBeams()
   local nameToCid = buildNameToNodeIndexMap()
   local catalog = buildBeamCatalog()
   local bars = {
@@ -635,7 +635,7 @@ end
 
 local barBeamRuntime = { vehId = nil, bars = nil }
 
-local function resolve4LinkBarBeamPairs()
+local function resolveLaunchlabBarBeamPairs()
   if not (obj and v and v.data and type(v.data.beams) == "table") then return nil end
   local vehId = (obj.getId and obj:getId()) or -1
   if barBeamRuntime.vehId == vehId and type(barBeamRuntime.bars) == "table" then
@@ -668,9 +668,9 @@ local function resolve4LinkBarBeamPairs()
   return out
 end
 
-local function getResolved4LinkBarPointsLocal(basis, origin)
+local function getResolvedLaunchlabBarPointsLocal(basis, origin)
   if not (basis and origin and obj and obj.getNodePosition) then return nil end
-  local bars = resolve4LinkBarBeamPairs()
+  local bars = resolveLaunchlabBarBeamPairs()
   if type(bars) ~= "table" then return nil end
   local function toLocal(pWorld)
     if not (pWorld and origin and basis) then return nil end
@@ -2144,7 +2144,7 @@ local function getLiveNodePositions()
   return nodes, found, missing
 end
 
-local function is4linkCandidate(nodes)
+local function isLaunchlabCandidate(nodes)
   return (nodes["rx2l"] or nodes["rx2r"])
     and (nodes["rx1l"] or nodes["rx1r"])
     and (nodes["ax4l"] or nodes["ax4r"])
@@ -2158,7 +2158,7 @@ local function reportCollectorError(where, err)
   lastCollectorError = string.format("%s: %s", tostring(where), tostring(err))
 
   -- Send a minimal packet so GE UI can show the error without "no packet".
-  sendToGE("on4linkDataCollected", {
+  sendToGE("onLaunchlabDataCollected", {
     reason = "collector_error",
     collectorError = lastCollectorError,
     vehicleId = (obj and obj.getId and obj:getId()) or -1,
@@ -2167,8 +2167,8 @@ local function reportCollectorError(where, err)
     nodesWorld = {},
     missing = {},
     foundNodes = 0,
-    is4linkCandidate = false,
-    fourlinkSel = fourlinkSel,
+    isLaunchlabCandidate = false,
+    launchlabSel = launchlabSel,
 
     autoCogOk = false,
     autoCogWhy = "collector_error",
@@ -2198,7 +2198,7 @@ local function reportCollectorError(where, err)
   })
 end
 
-local function detect4linkSelSimple(nodesWorld)
+local function detectLaunchlabSelSimple(nodesWorld)
   local function have(k) return nodesWorld and nodesWorld[k] ~= nil end
   local function haveAny(list)
     for i = 1, #list do
@@ -2229,7 +2229,7 @@ function M.tryCollectNow(reason)
 
   local ok, err = pcall(function()
       local nodesWorld, found, missing = getLiveNodePositions()
-      local candidate = is4linkCandidate(nodesWorld)
+      local candidate = isLaunchlabCandidate(nodesWorld)
 
       local mc = tryGetMassAndCog()
       local basis = getVehicleBasis()
@@ -2254,7 +2254,7 @@ function M.tryCollectNow(reason)
         end
       end
 
-      fourlinkSel = detect4linkSelSimple(nodesWorld)
+      launchlabSel = detectLaunchlabSelSimple(nodesWorld)
 
       -- Resolve 4-link selection (rx2 may be renamed to f6 on some mods)
       local function have(k) return nodesWorld[k] ~= nil end
@@ -2268,9 +2268,9 @@ function M.tryCollectNow(reason)
       local rx2L = pickRx2("L")
       local rx2R = pickRx2("R")
       if have("rx1l") and have("axshl") and have("ax4l") and rx2L then
-        fourlinkSel = { method="alias", side="L", rx1="rx1l", axsh="axshl", ax4="ax4l", rx2=rx2L }
+        launchlabSel = { method="alias", side="L", rx1="rx1l", axsh="axshl", ax4="ax4l", rx2=rx2L }
       elseif have("rx1r") and have("axshr") and have("ax4r") and rx2R then
-        fourlinkSel = { method="alias", side="R", rx1="rx1r", axsh="axshr", ax4="ax4r", rx2=rx2R }
+        launchlabSel = { method="alias", side="R", rx1="rx1r", axsh="axshr", ax4="ax4r", rx2=rx2R }
       end
 
       local nodesLocal = {}
@@ -2304,22 +2304,22 @@ function M.tryCollectNow(reason)
       local brakeInput = getBrakeValue()
       local throttleInput, throttleSource = getThrottleValue()
       local rideHeightFrontM, rideHeightRearM, rideHeightFrontNode, rideHeightRearNode = getWheelArchHeightFrontRearM(
-        basis, origin, nodesWorld, (fourlinkSel and fourlinkSel.side) or "L"
+        basis, origin, nodesWorld, (launchlabSel and launchlabSel.side) or "L"
       )
 
       local gbLock = getGearboxLockCoef()
       local suspBeamLen = getResolvedShockBeamLengths()
       local suspBeamPair = getResolvedShockBeamPairs()
-      local fourlinkBarBeams = resolve4LinkBarBeamPairs()
-      local fourlinkBarPts = getResolved4LinkBarPointsLocal(basis, origin)
+      local launchlabBarBeams = resolveLaunchlabBarBeamPairs()
+      local launchlabBarPts = getResolvedLaunchlabBarPointsLocal(basis, origin)
       local tuningSnapshot = getTuningSnapshot(reason)
       local nosActive = getNosInfo()
       local payload = {
         nodes = nodesLocal,
         foundNodes = found,
         missing = missing,
-        is4linkCandidate = candidate,
-        fourlinkSel = fourlinkSel,
+        isLaunchlabCandidate = candidate,
+        launchlabSel = launchlabSel,
 
         reason = reason or "tick",
         vehicleId = obj:getId(),
@@ -2361,8 +2361,8 @@ function M.tryCollectNow(reason)
         rideHeightRearNode = rideHeightRearNode,
         suspBeamLen = suspBeamLen,
         suspBeamPair = suspBeamPair,
-        fourlinkBarBeams = fourlinkBarBeams,
-        fourlinkBarPts = fourlinkBarPts,
+        launchlabBarBeams = launchlabBarBeams,
+        launchlabBarPts = launchlabBarPts,
         tuningSnapshot = tuningSnapshot,
         transbrake = getTransbrakeValue(),
         transbrakeEngaged = (gbLock == 0),
@@ -2377,7 +2377,7 @@ function M.tryCollectNow(reason)
         payload.wheelSpeedDebug = wheelSpeedDebug
       end
 
-      sendToGE("on4linkDataCollected", payload)
+      sendToGE("onLaunchlabDataCollected", payload)
   end)
 
   if not ok then
@@ -2396,17 +2396,17 @@ function M.onExtensionLoaded()
   tuningSnapshotRuntime.hash = nil
   tuningSnapshotRuntime.data = nil
   local mc = tryGetMassAndCog()
-  sendToGE("on4linkDataCollected", {
+  sendToGE("onLaunchlabDataCollected", {
     reason = "collector_loaded",
     foundNodes = 0,
-    fourlinkSel = nil,
+    launchlabSel = nil,
     ax4NeighborhoodL = {},
     ax4NeighborhoodR = {},
     beamCount = 0,
     nodes = {},
     nodesWorld = {},
     missing = {},
-    is4linkCandidate = false,
+    isLaunchlabCandidate = false,
     vehicleId = (obj and obj.getId and obj:getId()) or -1,
     autoCogOk = mc.ok,
     autoCogWhy = mc.why,
@@ -2798,7 +2798,7 @@ local function _tcUpdate(dt)
   _tc.sendTimer = (_tc.sendTimer or 0) + dt
   if _tc.sendTimer >= _tc.SEND_INTERVAL then
     _tc.sendTimer = 0
-    sendToGE("on4linkTCState", {
+    sendToGE("onLaunchlabTCState", {
       atcActive  = state.atcActive,
       awlActive  = state.awlActive,
       slipPct    = math.floor(state.slipPct * 10 + 0.5) / 10,
@@ -2865,7 +2865,7 @@ function M.updateGFX(dt)
   if not tcOk then
     _tc.state.error = tostring(tcErr)
     -- On error, ensure no cut is held (input.throttle untouched = driver's pedal)
-    sendToGE("on4linkTCState", {
+    sendToGE("onLaunchlabTCState", {
       ticks = _tc.ticks or 0,
       err   = _tc.state.error,
       speedMps = 0, slipPct = 0, cutPct = 0, pitchDeg = 0,
@@ -2903,7 +2903,7 @@ end
 function M.detectSuspensionBeams()
   local ok, resultOrErr = pcall(detectSuspensionBeams)
   if not ok then
-    sendToGE("on4linkBeamDetect", {
+    sendToGE("onLaunchlabBeamDetect", {
       ok = false,
       error = tostring(resultOrErr),
       vehicleId = (obj and obj.getId and obj:getId()) or -1,
@@ -2911,7 +2911,7 @@ function M.detectSuspensionBeams()
     return nil
   end
   local result = resultOrErr or {}
-  sendToGE("on4linkBeamDetect", {
+  sendToGE("onLaunchlabBeamDetect", {
     ok = true,
     vehicleId = (obj and obj.getId and obj:getId()) or -1,
     result = result,
@@ -2920,10 +2920,10 @@ function M.detectSuspensionBeams()
 end
 
 -- Run-on-demand 4-link bar beam detection and send result to GE debug.
-function M.detect4LinkBarBeams()
-  local ok, resultOrErr = pcall(detect4LinkBarBeams)
+function M.detectLaunchlabBarBeams()
+  local ok, resultOrErr = pcall(detectLaunchlabBarBeams)
   if not ok then
-    sendToGE("on4linkBarBeamDetect", {
+    sendToGE("onLaunchlabBarBeamDetect", {
       ok = false,
       error = tostring(resultOrErr),
       vehicleId = (obj and obj.getId and obj:getId()) or -1,
@@ -2931,7 +2931,7 @@ function M.detect4LinkBarBeams()
     return nil
   end
   local result = resultOrErr or {}
-  sendToGE("on4linkBarBeamDetect", {
+  sendToGE("onLaunchlabBarBeamDetect", {
     ok = true,
     vehicleId = (obj and obj.getId and obj:getId()) or -1,
     result = result,

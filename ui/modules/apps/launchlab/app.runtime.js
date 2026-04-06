@@ -155,7 +155,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       })();
 
       // ─── Persistent UI state via localStorage ────────────────────────────────
-      var _LS_KEY = '4link_ui_v1';
+      var _LS_KEY = 'launchlab_ui_v1';
       function _lsSave() {
         try {
           var s = {
@@ -206,7 +206,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       try { bngApi.engineLua('extensions.launchlab.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'); } catch(e) {}
 
       // ─── Per-vehicle TC + Shifter persistence ────────────────────────────
-      var _LS_VEH_KEY = '4link_vehicles_v2'; // v2: stable model+config key (was runtime id)
+      var _LS_VEH_KEY = 'launchlab_vehicles_v2'; // v2: stable model+config key (was runtime id)
       var _activeVehicleKey = null;
 
       function _readVehicleStore() {
@@ -592,7 +592,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             } else {
               groups.push({ heading: 'Timing', vars: sorted, _skipAlpha: true });
             }
-          } else if (catU.indexOf('4-LINK') !== -1 || catU.indexOf('4LINK') !== -1) {
+          } else if (catU.indexOf('LAUNCHLAB') !== -1 || catU.indexOf('LAUNCHLAB_LEGACY') !== -1) {
             // 4-link categories (e.g. Meo's 4-Link): split into Axle Mounts / Frame Mounts / Arm Length
             var _upper1st = function(a, b) {
               var au = /upper/i.test(a.displayName), bu = /upper/i.test(b.displayName);
@@ -783,7 +783,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       };
 
       // oninput: visual-only update while dragging (no Lua call, no respawn)
-      window._fourlinkTuneInput = function(el) {
+      window._launchlabTuneInput = function(el) {
         var name = el.getAttribute('data-tvname');
         var val  = parseFloat(el.value);
         if (name) _tunePending[name] = true;
@@ -808,7 +808,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       };
 
       // Click-to-edit inline number input on the value display
-      window._fourlinkValClick = function(span) {
+      window._launchlabValClick = function(span) {
         if (span._flEditing) return;
         var row = span.parentNode;
         if (!row) return;
@@ -840,7 +840,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (isNaN(v)) v = cur;
           v = Math.min(max, Math.max(min, v));
           slider.value = v;
-          if (window._fourlinkTuneInput) window._fourlinkTuneInput(slider);
+          if (window._launchlabTuneInput) window._launchlabTuneInput(slider);
           inp.remove();
           span.style.display = '';
           span._flEditing = false;
@@ -862,7 +862,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       // Shifter slider: update fill on input; apply config once on release (mouseup/touchend)
 
       // ── Tune step buttons: ◄ / ► one step at a time ──
-      window._fourlinkTuneStep = function(btn, delta) {
+      window._launchlabTuneStep = function(btn, delta) {
         var row = btn;
         while (row && !row.classList.contains('fl-tune-row')) row = row.parentElement;
         if (!row) return;
@@ -897,12 +897,12 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           var bPrev = document.createElement('button');
           bPrev.type = 'button';
           bPrev.className = 'fl-tune-step-btn no-drag';
-          bPrev.setAttribute('onclick', 'window._fourlinkTuneStep(this,-1)');
+          bPrev.setAttribute('onclick', 'window._launchlabTuneStep(this,-1)');
           bPrev.innerHTML = '&#9664;';
           var bNext = document.createElement('button');
           bNext.type = 'button';
           bNext.className = 'fl-tune-step-btn no-drag';
-          bNext.setAttribute('onclick', 'window._fourlinkTuneStep(this,+1)');
+          bNext.setAttribute('onclick', 'window._launchlabTuneStep(this,+1)');
           bNext.innerHTML = '&#9654;';
           grp.appendChild(bPrev);
           grp.appendChild(bNext);
@@ -915,7 +915,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.$watch('tab', function(t) { if (t === 'tuning') $timeout(_injectTuneStepBtns, 0); });
       $scope.$watch(function() { return $scope.tuneGroups && $scope.tuneGroups.length; }, function() { $timeout(_injectTuneStepBtns, 100); });
 
-      window._fourlinkShifterSlider = function(el) {        var pct = ((+el.value - +el.min) / (+el.max - +el.min)) * 100;
+      window._launchlabShifterSlider = function(el) {        var pct = ((+el.value - +el.min) / (+el.max - +el.min)) * 100;
         var fill = el.parentNode && el.parentNode.querySelector('.fl-tune-track-fill');
         if (fill) fill.style.width = pct + '%';
         // Attach change handler once per element
@@ -1358,7 +1358,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         return 'Ready for manual start';
       };
 
-      // ACTIONS  (all route to the independent fourlinkWebApp GE extension)
+      // ACTIONS  (all route to the independent launchlab GE extension)
       // ─────────────────────────────────────────────
       $scope.toggleUnit = function() {
         $scope.useMetric = !$scope.useMetric;
@@ -1372,7 +1372,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.doRefresh   = function() { bngApi.engineLua('extensions.launchlab.refresh()'); };
       $scope.doReset     = function() { bngApi.engineLua('extensions.launchlab.reset()'); };
       $scope.doReloadLua = function() {
-        if (window._fourlinkDevReloadAll) return window._fourlinkDevReloadAll();
+        if (window._launchlabDevReloadAll) return window._launchlabDevReloadAll();
         bngApi.engineLua('if extensions and extensions.reload then extensions.reload("launchlab") elseif extensions and extensions.load then extensions.load("launchlab") end if extensions and extensions.launchlab and extensions.launchlab.setLogMaster then extensions.launchlab.setLogMaster(true) end if extensions and extensions.launchlab and extensions.launchlab.refresh then extensions.launchlab.refresh() end if type(reloadUI) == "function" then reloadUI() end');
       };
 
@@ -1385,7 +1385,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         $scope.$evalAsync(mutator);
       }
 
-      window._fourlinkCadInvoke = function(fnName, arg) {
+      window._launchlabCadInvoke = function(fnName, arg) {
         try {
           if ($scope.$$destroyed || typeof $scope[fnName] !== 'function') return false;
           $scope.$evalAsync(function() {
@@ -1398,7 +1398,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         }
       };
 
-      window._fourlinkCadPointer = function(evt, fnName, arg) {
+      window._launchlabCadPointer = function(evt, fnName, arg) {
         try {
           if (evt) {
             if (typeof evt.preventDefault === 'function') evt.preventDefault();
@@ -1406,17 +1406,17 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             if (typeof evt.stopImmediatePropagation === 'function') evt.stopImmediatePropagation();
           }
         } catch (e) {}
-        return window._fourlinkCadInvoke ? window._fourlinkCadInvoke(fnName, arg) : false;
+        return window._launchlabCadInvoke ? window._launchlabCadInvoke(fnName, arg) : false;
       };
 
-      window._fourlinkCadPointerAttr = function(evt, el, fnName, attrName) {
+      window._launchlabCadPointerAttr = function(evt, el, fnName, attrName) {
         var arg;
         try {
           arg = el && typeof el.getAttribute === 'function' ? el.getAttribute(attrName) : undefined;
         } catch (e) {
           arg = undefined;
         }
-        return window._fourlinkCadPointer ? window._fourlinkCadPointer(evt, fnName, arg) : false;
+        return window._launchlabCadPointer ? window._launchlabCadPointer(evt, fnName, arg) : false;
       };
 
       function _luaBool(method, value) {
@@ -1764,9 +1764,9 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.toggleChannel = function(ch) { ch.enabled = !ch.enabled; _lsSave(); };
 
       // ─────────────────────────────────────────────
-      // GUIHOOKS — receive data from fourlinkWebApp.lua
+      // GUIHOOKS — receive data from launchlab.lua
       // ─────────────────────────────────────────────
-      var unListenData = $scope.$on('FourLinkUpdate', function(event, d) {
+      var unListenData = $scope.$on('LaunchLabUpdate', function(event, d) {
         if (!d) return;
         _commitScope(function() {
           // Detect vehicle switch — load saved config or reset to defaults
@@ -1842,7 +1842,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         });
       });
 
-      var unListenLog = $scope.$on('FourLinkLogUpdate', function(event, d) {
+      var unListenLog = $scope.$on('LaunchLabLogUpdate', function(event, d) {
         if (!d) return;
         _commitScope(function() {
           var rows = _asArray($scope.logState.rows);
@@ -1917,7 +1917,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         recoveryRate:   3.0,
         attackRate:     12,
         atcMinThrottle: 25,    // percent floor (0–90), default 25 = 75% max cut
-        // Live state (from FourLinkTCState)
+        // Live state (from LaunchLabTCState)
         atcActive:   false,
         awlActive:   false,
         slipPct:     0,
@@ -4565,12 +4565,12 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       _tipRoot.addEventListener('mousedown',  _onTipLeave, true);
 
       $scope.$on('$destroy', function() {
-        if (window._fourlinkCadInvoke) delete window._fourlinkCadInvoke;
-        if (window._fourlinkCadPointer) delete window._fourlinkCadPointer;
-        if (window._fourlinkCadPointerAttr) delete window._fourlinkCadPointerAttr;
-        if (window._fourlinkTuneInput)  delete window._fourlinkTuneInput;
-        if (window._fourlinkShifterSlider) delete window._fourlinkShifterSlider;
-        if (window._fourlinkTuneStep)   delete window._fourlinkTuneStep;
+        if (window._launchlabCadInvoke) delete window._launchlabCadInvoke;
+        if (window._launchlabCadPointer) delete window._launchlabCadPointer;
+        if (window._launchlabCadPointerAttr) delete window._launchlabCadPointerAttr;
+        if (window._launchlabTuneInput)  delete window._launchlabTuneInput;
+        if (window._launchlabShifterSlider) delete window._launchlabShifterSlider;
+        if (window._launchlabTuneStep)   delete window._launchlabTuneStep;
         clearTimeout(_tipTimer);
         _tipRoot.removeEventListener('mouseenter', _onTipEnter, true);
         _tipRoot.removeEventListener('mouseleave', _onTipLeave, true);

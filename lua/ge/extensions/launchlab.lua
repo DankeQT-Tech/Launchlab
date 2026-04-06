@@ -1,6 +1,6 @@
 -- Author: DankeQT
 -- Standalone GE extension for the 4-Link Analyzer HTML/JS app.
--- Completely independent of fourlinkProcessor.lua (ImGui app).
+-- Completely independent of launchlabProcessor.lua (ImGui app).
 -- Both apps coexist; this one will remain when ImGui is removed.
 
 local M = {}
@@ -189,7 +189,7 @@ local function triggerLogUpdate(row)
     },
   }
   if row then payload.row = row end
-  pcall(guihooks.trigger, "FourLinkLogUpdate", payload)
+  pcall(guihooks.trigger, "LaunchLabLogUpdate", payload)
 end
 
 local function resetLogRuntime(vehicleId)
@@ -468,8 +468,8 @@ local function calculate(packet)
 
   local side, Uc, Ua, Lc, La = nil, nil, nil, nil, nil
   local upperLenIn, lowerLenIn, upperDeg, lowerDeg = nil, nil, nil, nil
-  local sel    = type(packet.fourlinkSel)    == "table" and packet.fourlinkSel    or nil
-  local barPts = type(packet.fourlinkBarPts) == "table" and packet.fourlinkBarPts or nil
+  local sel    = type(packet.launchlabSel)    == "table" and packet.launchlabSel    or nil
+  local barPts = type(packet.launchlabBarPts) == "table" and packet.launchlabBarPts or nil
 
   -- Priority 1: beam-detected bar points
   if barPts then
@@ -841,15 +841,15 @@ requestSuspensionBeamDetect = function(force)
   ]])
 end
 
--- ─── Packet handlers (broadcast from fourlinkDataCollector via extensions.hook) ──
+-- ─── Packet handlers (broadcast from launchlabCollector via extensions.hook) ──
 -- TC state forwarded from vehicle extension → UI
 local lastTCState = nil
-function M.on4linkTCState(data)
+function M.onLaunchlabTCState(data)
   if type(data) ~= "table" then return end
   lastTCState = data
 end
 
-function M.on4linkDataCollected(data)
+function M.onLaunchlabDataCollected(data)
   if type(data) ~= "table" then return end
   data.nodes   = data.nodes   or {}
   data.missing = data.missing or {}
@@ -909,7 +909,7 @@ function M.on4linkDataCollected(data)
   end
 end
 
-function M.on4linkBeamDetect(data)
+function M.onLaunchlabBeamDetect(data)
   if type(data) ~= "table" then return end
   if not data.ok then lastBeamDetect = nil; return end
   lastBeamDetect = (type(data.result) == "table") and data.result or {}
@@ -918,7 +918,7 @@ function M.on4linkBeamDetect(data)
   end
 end
 
-function M.on4linkBarBeamDetect() end  -- handled by the collector side
+function M.onLaunchlabBarBeamDetect() end  -- handled by the collector side
 
 -- ─── Main loop ───────────────────────────────────────────────────────────────
 -- TC config is re-sent after veh:respawn() in applyTuningVars
@@ -1042,7 +1042,7 @@ function M.onUpdate(dt)
         }
         _settingsDirty = false
       end
-      pcall(guihooks.trigger, "FourLinkUpdate", payload)
+      pcall(guihooks.trigger, "LaunchLabUpdate", payload)
     end
   end
 end
@@ -1235,10 +1235,10 @@ local function _ensureEcuLoaded(veh)
   ]])
 end
 
--- Receive on4linkEcuState from vehicle extension and forward to UI.
-function M.on4linkEcuState(data)
+-- Receive onLaunchlabEcuState from vehicle extension and forward to UI.
+function M.onLaunchlabEcuState(data)
   if guihooks then
-    guihooks.trigger("on4linkEcuState", data)
+    guihooks.trigger("onLaunchlabEcuState", data)
   end
 end
 

@@ -5,7 +5,7 @@
   var APP_KEY = 'launchlab';
   var RUNTIME_URL = '/ui/modules/apps/launchlab/app.runtime.js?v=' + Date.now();
 
-  window._fourlinkDevReloadAll = function() {
+  window._launchlabDevReloadAll = function() {
     try {
       if (window.angular && angular.element) {
         var body = document.body ? angular.element(document.body) : null;

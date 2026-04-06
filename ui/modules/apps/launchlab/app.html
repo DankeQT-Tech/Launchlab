@@ -1504,7 +1504,7 @@ label,
 
   <!-- TOP BAR -->
   <header class="fl-topbar">
-    <div class="fl-logo-mark" onclick="return window._fourlinkDevReloadAll ? window._fourlinkDevReloadAll() : false" title="Reload Lua + UI">
+    <div class="fl-logo-mark" onclick="return window._launchlabDevReloadAll ? window._launchlabDevReloadAll() : false" title="Reload Lua + UI">
       <svg viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
         <rect x="1" y="6" width="12" height="1.5"/>
         <rect x="1" y="3" width="12" height="1.5" opacity="0.45"/>
@@ -1639,12 +1639,12 @@ label,
           <div class="fl-panel-header">
             <span class="fl-panel-title">Data Log</span>
             <div class="fl-panel-actions">
-              <button type="button" class="fl-btn fl-btn--primary" ng-hide="logState.active" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'startLog')">&#9654; Start</button>
-              <button type="button" class="fl-btn" ng-show="logState.active && !logState.paused" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'pauseLog')">Pause</button>
-              <button type="button" class="fl-btn fl-btn--accent" ng-show="logState.active && logState.paused" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'resumeLog')">Resume</button>
-              <button type="button" class="fl-btn fl-btn--danger" ng-show="logState.active" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'stopLog')">&#9646;&#9646; Stop</button>
-              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'exportCsv')" data-tip-down="Export CSV to current\temp\launchlab\">Export CSV</button>
-              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'clearLog')">Reset</button>
+              <button type="button" class="fl-btn fl-btn--primary" ng-hide="logState.active" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'startLog')">&#9654; Start</button>
+              <button type="button" class="fl-btn" ng-show="logState.active && !logState.paused" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'pauseLog')">Pause</button>
+              <button type="button" class="fl-btn fl-btn--accent" ng-show="logState.active && logState.paused" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'resumeLog')">Resume</button>
+              <button type="button" class="fl-btn fl-btn--danger" ng-show="logState.active" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'stopLog')">&#9646;&#9646; Stop</button>
+              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'exportCsv')" data-tip-down="Export CSV to current\temp\launchlab\">Export CSV</button>
+              <button type="button" class="fl-btn" ng-disabled="!logState.rows.length" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'clearLog')">Reset</button>
             </div>
           </div>
           <div class="fl-plot-shell">
@@ -1661,9 +1661,9 @@ label,
                   <span>Session</span>
                   <div class="fl-run-switcher">
                     <button type="button" class="fl-run-btn" ng-class="{'is-active': logViewRun === 1}"
-                      onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'switchLogRun', 1)">1</button>
+                      onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'switchLogRun', 1)">1</button>
                     <button type="button" class="fl-run-btn" ng-class="{'is-active': logViewRun === 2, 'is-disabled': !logHasGhost}"
-                      onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'switchLogRun', 2)">2</button>
+                      onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'switchLogRun', 2)">2</button>
                   </div>
                 </div>
                 <div class="fl-plot-kpi" ng-if="logViewRun === 1">
@@ -1749,19 +1749,19 @@ label,
                 <div class="fl-plot-card-body" ng-show="logOptionsCardOpen">
                   <div class="fl-log-option-row">
                     <span class="fl-log-option-label">TB Auto Start</span>
-                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.autoStartOnTransbrake}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogAutoStart')">{{ logOptions.autoStartOnTransbrake ? 'On' : 'Off' }}</button>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.autoStartOnTransbrake}" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogAutoStart')">{{ logOptions.autoStartOnTransbrake ? 'On' : 'Off' }}</button>
                   </div>
                   <div class="fl-log-option-row">
                     <span class="fl-log-option-label">Stop On Brake</span>
-                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnBrake}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopOnBrake')">{{ logOptions.stopOnBrake ? 'On' : 'Off' }}</button>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnBrake}" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogStopOnBrake')">{{ logOptions.stopOnBrake ? 'On' : 'Off' }}</button>
                   </div>
                   <div class="fl-log-option-row">
                     <span class="fl-log-option-label">Stop On Restart</span>
-                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnMissionRestart}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopOnMissionRestart')">{{ logOptions.stopOnMissionRestart ? 'On' : 'Off' }}</button>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopOnMissionRestart}" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogStopOnMissionRestart')">{{ logOptions.stopOnMissionRestart ? 'On' : 'Off' }}</button>
                   </div>
                   <div class="fl-log-option-row">
                     <span class="fl-log-option-label">Stop At Distance</span>
-                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopAtDistance}" onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogStopAtDistance')">{{ logOptions.stopAtDistance ? 'On' : 'Off' }}</button>
+                    <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logOptions.stopAtDistance}" onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogStopAtDistance')">{{ logOptions.stopAtDistance ? 'On' : 'Off' }}</button>
                   </div>
                   <div class="fl-log-option-row fl-log-option-row--nested" ng-show="logOptions.stopAtDistance">
                     <span class="fl-log-option-label">Distance</span>
@@ -1775,7 +1775,7 @@ label,
                     <button type="button"
                             class="fl-log-dropdown"
                             aria-expanded="{{ logAxisMenuOpen ? 'true' : 'false' }}"
-                            onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogAxisMenu')">
+                            onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogAxisMenu')">
                       <span>{{ logAxisLabel() }}</span>
                       <span class="fl-log-dropdown-caret"></span>
                     </button>
@@ -1795,7 +1795,7 @@ label,
                     <button type="button"
                             class="fl-log-dropdown"
                             aria-expanded="{{ logTimelineMenuOpen ? 'true' : 'false' }}"
-                            onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogTimelineMenu')">
+                            onpointerdown="return window._launchlabCadPointer && window._launchlabCadPointer(event, 'toggleLogTimelineMenu')">
                       <span>{{ logTimelineLabel() }}</span>
                       <span class="fl-log-dropdown-caret"></span>
                     </button>
@@ -2107,7 +2107,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="3000" max="12000" step="50"
                              ng-model="shifter.shift12RPM"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.shift12RPM }}</span>
                     <span class="fl-tune-unit">rpm</span>
@@ -2118,7 +2118,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="3000" max="12000" step="50"
                              ng-model="shifter.shift23RPM"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.shift23RPM }}</span>
                     <span class="fl-tune-unit">rpm</span>
@@ -2129,7 +2129,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="3000" max="12000" step="50"
                              ng-model="shifter.shift34RPM"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.shift34RPM }}</span>
                     <span class="fl-tune-unit">rpm</span>
@@ -2140,7 +2140,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="3000" max="12000" step="50"
                              ng-model="shifter.shift45RPM"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.shift45RPM }}</span>
                     <span class="fl-tune-unit">rpm</span>
@@ -2151,7 +2151,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="3000" max="12000" step="50"
                              ng-model="shifter.shift56RPM"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.shift56RPM }}</span>
                     <span class="fl-tune-unit">rpm</span>
@@ -2166,7 +2166,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="0" max="100" step="1"
                              ng-model="shifter.minThrottlePct"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.minThrottlePct }}</span>
                     <span class="fl-tune-unit">%</span>
@@ -2177,7 +2177,7 @@ label,
                       <div class="fl-tune-track-bg"></div><div class="fl-tune-track-fill"></div>
                       <input type="range" class="fl-tune-slider no-drag" min="0" max="2000" step="10"
                              ng-model="shifter.minShiftIntervalMs"
-                             oninput="window._fourlinkShifterSlider && window._fourlinkShifterSlider(this)">
+                             oninput="window._launchlabShifterSlider && window._launchlabShifterSlider(this)">
                     </div>
                     <span class="fl-tune-val">{{ shifter.minShiftIntervalMs }}</span>
                     <span class="fl-tune-unit">ms</span>
@@ -2200,9 +2200,9 @@ label,
                              data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
                              value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
                              step="{{ tv.step }}"
-                             oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                             oninput="window._launchlabTuneInput && window._launchlabTuneInput(this)">
                     </div>
-                    <span class="fl-tune-val" onclick="window._fourlinkValClick && window._fourlinkValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
+                    <span class="fl-tune-val" onclick="window._launchlabValClick && window._launchlabValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
                     <span class="fl-tune-unit">{{ tv.unit }}</span>
                   </div>
                 </div>
@@ -2217,9 +2217,9 @@ label,
                              data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
                              value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
                              step="{{ tv.step }}"
-                             oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                             oninput="window._launchlabTuneInput && window._launchlabTuneInput(this)">
                     </div>
-                    <span class="fl-tune-val" onclick="window._fourlinkValClick && window._fourlinkValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
+                    <span class="fl-tune-val" onclick="window._launchlabValClick && window._launchlabValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
                     <span class="fl-tune-unit">{{ tv.unit }}</span>
                   </div>
                 </div>
@@ -2236,9 +2236,9 @@ label,
                            data-tvname="{{ tv.name }}" data-dec="{{ tv.dec }}"
                            value="{{ tv.val }}" min="{{ tv.min }}" max="{{ tv.max }}"
                            step="{{ tv.step }}"
-                           oninput="window._fourlinkTuneInput && window._fourlinkTuneInput(this)">
+                           oninput="window._launchlabTuneInput && window._launchlabTuneInput(this)">
                   </div>
-                  <span class="fl-tune-val" onclick="window._fourlinkValClick && window._fourlinkValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
+                  <span class="fl-tune-val" onclick="window._launchlabValClick && window._launchlabValClick(this)">{{ (tv.val || 0).toFixed(tv.dec != null ? tv.dec : 2) }}</span>
                   <span class="fl-tune-unit">{{ tv.unit }}</span>
                 </div>
               </div>

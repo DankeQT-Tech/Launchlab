@@ -103,8 +103,8 @@ angular.module('beamng.apps').directive('launchlabEcu', ['$timeout', '$templateC
       $scope.presetMildRetard=function(){var m={500:-2,750:-2,1000:-2,1250:-3,1500:-3,1750:-4,2000:-5,2500:-6,3000:-7,3500:-8,4000:-10,4500:-12,5000:-14,5500:-16,6000:-18,6500:-20,7000:-22,7500:-24,8000:-24};$scope.bands.forEach(function(b){b.degrees=m[b.rpm]!==undefined?m[b.rpm]:0;});_dirty=true;};
       $scope.presetLaunchRetard=function(){var m={500:-20,750:-22,1000:-22,1250:-20,1500:-18,1750:-14,2000:-10,2500:-6,3000:-4,3500:-3,4000:-2,4500:-2,5000:-2,5500:-2,6000:-2,6500:-2,7000:-2,7500:-2,8000:-2};$scope.bands.forEach(function(b){b.degrees=m[b.rpm]!==undefined?m[b.rpm]:0;});_dirty=true;};
 
-      var _h1=guihooks.on('on4linkEcuState',function(d){$timeout(function(){if(d)$scope.ecuState=d;_dirty=true;},0);});
-      var _h2=guihooks.on('on4linkData',function(d){if(!d)return;$timeout(function(){if(d.engineRPM!=null)$scope.currentRPM=d.engineRPM;else if(d.wheelRPM!=null)$scope.currentRPM=d.wheelRPM;_dirty=true;},0);});
+      var _h1=guihooks.on('onLaunchlabEcuState',function(d){$timeout(function(){if(d)$scope.ecuState=d;_dirty=true;},0);});
+      var _h2=guihooks.on('onLaunchlabData',function(d){if(!d)return;$timeout(function(){if(d.engineRPM!=null)$scope.currentRPM=d.engineRPM;else if(d.wheelRPM!=null)$scope.currentRPM=d.wheelRPM;_dirty=true;},0);});
 
       bngApi.engineLua('extensions.launchlab.requestEcuState()');
 

@@ -123,7 +123,7 @@ local function _sendState()
       if t > maxTorque then maxTorque = t; maxRPM = k end
     end
   end
-  _sendToGE("on4linkEcuState", {
+  _sendToGE("onLaunchlabEcuState", {
     enabled      = _enabled,
     globalTrim   = _globalTrim,
     engineName   = _engineDevice and _engineDevice.name or false,
