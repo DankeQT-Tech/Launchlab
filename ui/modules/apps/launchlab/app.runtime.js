@@ -750,6 +750,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             var newVal = parseFloat(freshDis.toFixed(tv.dec + 1));
             if (Math.abs(newVal - tv.val) < 1e-9) continue;
             tv.val = newVal;
+            // Keep baseline in sync with BeamNG's confirmed state so orange only shows for user-pending edits
+            if (_tuneOriginals.hasOwnProperty(tv.name)) _tuneOriginals[tv.name] = newVal;
             changed = true;
           }
         }
@@ -948,10 +950,14 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           }
         }
         _tunePending = {};
-        // Update baseline so modified-indicator clears after apply
-        for (var k in out) {
-          if (_presetOriginals && _presetOriginals[k] !== undefined) _presetOriginals[k] = out[k];
-          if (_tuneOriginals[k] !== undefined) _tuneOriginals[k] = out[k];
+        // Update baselines with display values (not raw) so modified-indicator clears after apply
+        for (var bgi = 0; bgi < $scope.tuneGroups.length; bgi++) {
+          var bvars = _tuneGroupVars($scope.tuneGroups[bgi]);
+          for (var bvi = 0; bvi < bvars.length; bvi++) {
+            var btv = bvars[bvi];
+            if (_presetOriginals && _presetOriginals.hasOwnProperty(btv.name)) _presetOriginals[btv.name] = btv.val;
+            if (_tuneOriginals.hasOwnProperty(btv.name)) _tuneOriginals[btv.name] = btv.val;
+          }
         }
         // Spara alltid senaste TC-config i GE innan respawn så att timern kan skicka om den
         _sendTCConfig();
@@ -1102,19 +1108,25 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         if (!preset || !preset.vals) return;
         $scope.showPresetsPanel = false;
         var vals = preset.vals;
-        // Snapshot this preset as the new reset target
+        // Snapshot this preset as the new reset target — convert raw vals to display scale
         _presetOriginals = {};
-        for (var k in vals) { if (vals.hasOwnProperty(k)) _presetOriginals[k] = parseFloat(vals[k]); }
         $scope._presetShifterOriginals = preset.shifter ? Object.assign({}, preset.shifter) : null;
         $scope.activePresetName = preset.name;
         for (var gi = 0; gi < $scope.tuneGroups.length; gi++) {
           var vars = _tuneGroupVars($scope.tuneGroups[gi]);
           for (var vi = 0; vi < vars.length; vi++) {
             var tv = vars[vi];
-            if (vals.hasOwnProperty(tv.name)) {
-              tv.val = parseFloat(vals[tv.name]);
-              _tunePending[tv.name] = true;
+            if (!vals.hasOwnProperty(tv.name)) continue;
+            var rawV = parseFloat(vals[tv.name]);
+            var dispV = rawV;
+            if (tv._hasDis && tv._rawMin != null && tv._rawMax != null) {
+              var rawSpan = tv._rawMax - tv._rawMin;
+              if (rawSpan !== 0) dispV = tv.min + (rawV - tv._rawMin) / rawSpan * (tv.max - tv.min);
             }
+            dispV = parseFloat(dispV.toFixed(tv.dec + 1));
+            _presetOriginals[tv.name] = dispV;
+            tv.val = dispV;
+            _tunePending[tv.name] = true;
           }
         }
         // Load shifter settings if present
