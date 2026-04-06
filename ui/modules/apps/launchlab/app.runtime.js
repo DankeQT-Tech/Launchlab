@@ -4321,7 +4321,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           ctx.textAlign = 'center';
           ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 26);
           ctx.textAlign = 'right';
-          ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
+          if (axisMode !== 'time') ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
           ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
           return;
         }
@@ -4469,7 +4469,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         ctx.textAlign = 'center';
         ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 26);
         ctx.textAlign = 'right';
-        ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
+        if (axisMode !== 'time') ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
         ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
 
         if (timelineMarkers.length) {
