@@ -4004,10 +4004,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           setLayer('construction', 'cog-guide');
           line(d.cg0.y, 0, d.cg0.y, d.cg0.z, 'rgba(180,186,200,0.08)', 0.8, [3, 6]);
           setLayer('overlay', 'markers');
-          var _cgRingCol = d.autoCogOk ? 'rgba(180,186,200,0.20)' : 'rgba(220,60,60,0.55)';
-          var _cgDotCol  = d.autoCogOk ? 'rgba(220,224,234,0.70)' : 'rgba(255,80,80,0.90)';
-          dot(d.cg0.y, d.cg0.z, 7, null, _cgRingCol, 1.2);
-          dot(d.cg0.y, d.cg0.z, 2.5, _cgDotCol, null);
+          dot(d.cg0.y, d.cg0.z, 7, null, 'rgba(180,186,200,0.20)', 1.2);
+          dot(d.cg0.y, d.cg0.z, 2.5, 'rgba(220,224,234,0.70)', null);
           var cgPx = sc(d.cg0.y, d.cg0.z);
           linePx({ x: cgPx.x - 12, y: cgPx.y }, { x: cgPx.x - 9, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
           linePx({ x: cgPx.x + 9, y: cgPx.y }, { x: cgPx.x + 12, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
@@ -4015,34 +4013,33 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           linePx({ x: cgPx.x, y: cgPx.y + 9 }, { x: cgPx.x, y: cgPx.y + 12 }, 'rgba(180,186,200,0.18)', 0.8);
           setLayer('labels', 'markers');
           textPx(cgPx.x + 10, cgPx.y - 12, 'CoG', 'rgba(180,186,200,0.45)', 8.5, 400, 'start');
-          // DEBUG: raw cg0 coordinates in inches + auto-cog source
+          /* DEBUG: raw cg0 coordinates in inches + auto-cog source
           var _dbgY = typeof d.cg0.y === 'number' ? d.cg0.y.toFixed(1) : '?';
           var _dbgZ = typeof d.cg0.z === 'number' ? d.cg0.z.toFixed(1) : '?';
           var _dbgSrc = d.autoCogOk ? ('AUTO (' + (d.cogMethod || '?') + ')') : 'FALLBACK';
           var _dbgCol = d.autoCogOk ? 'rgba(80,220,120,0.85)' : 'rgba(255,100,80,0.85)';
           textPx(cgPx.x + 10, cgPx.y, 'y=' + _dbgY + '" z=' + _dbgZ + '"', 'rgba(255,200,80,0.75)', 7.5, 400, 'start');
           textPx(cgPx.x + 10, cgPx.y + 10, _dbgSrc, _dbgCol, 7.5, 400, 'start');
+          */
         }
 
-        // DEBUG: axle node positions
+        /* DEBUG: axle node positions
         if (d.rearRadiusIn != null) {
           var _axCol   = 'rgba(80,180,255,0.70)';
           var _axLblCol = 'rgba(80,180,255,0.85)';
-          // Rear axle center is always at y=0, z=rearRadiusIn after coordinate transform
           var _rz = d.rearRadiusIn;
           dot(0, _rz, 4, null, _axCol, 1.2);
           var _rPx = sc(0, _rz);
           textPx(_rPx.x + 6, _rPx.y - 5, 'REAR ' + _rz.toFixed(1) + '"r', _axLblCol, 7.5, 400, 'start');
-          // Front axle center is at y=wheelbaseIn, z=frontRadiusIn
           if (d.wheelbaseIn != null && d.frontRadiusIn != null) {
             var _fz = d.frontRadiusIn;
             dot(d.wheelbaseIn, _fz, 4, null, _axCol, 1.2);
             var _fPx = sc(d.wheelbaseIn, _fz);
             textPx(_fPx.x + 6, _fPx.y - 5, 'FRONT ' + _fz.toFixed(1) + '"r', _axLblCol, 7.5, 400, 'start');
           }
-        }
+        } */
 
-        // DEBUG: 4-link arm node points (Uc=upper chassis, Ua=upper axle, Lc=lower chassis, La=lower axle)
+        /* DEBUG: 4-link arm node points
         var _4lNodes = [
           { p: d.Uc, lbl: 'Uc (' + ((d.launchlabSel && d.launchlabSel.rx2) || '?') + ')' },
           { p: d.Ua, lbl: 'Ua (' + ((d.launchlabSel && d.launchlabSel.ax4) || '?') + ')' },
@@ -4057,7 +4054,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             var _nPx = sc(_n.p.y, _n.p.z);
             textPx(_nPx.x + 5, _nPx.y - 5, _n.lbl + ' (' + _n.p.y.toFixed(1) + '," ' + _n.p.z.toFixed(1) + '")', _4lCol, 7.5, 400, 'start');
           }
-        }
+        } */
 
         _endGeoSvgFrame(scene);
       }
