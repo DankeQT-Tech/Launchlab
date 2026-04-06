@@ -79,10 +79,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.logOptionsCardOpen = false;
       $scope.logAxisMenuOpen = false;
       $scope.logAxisModes = [
-        { key: 'time',     label: 'Time' },
-        { key: 'speed',    label: 'Speed' },
-        { key: 'rpm',      label: 'RPM' },
-        { key: 'distance', label: 'Distance' }
+        { key: 'time',  label: 'Time' },
+        { key: 'speed', label: 'Speed' }
       ];
       $scope.logTimelineMenuOpen = false;
       $scope.logTimelineMarkers = [
