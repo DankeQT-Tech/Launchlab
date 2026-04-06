@@ -4317,9 +4317,9 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           ctx.fillStyle = 'rgba(180,186,196,0.36)';
           ctx.font = '7px "Segoe UI",system-ui,sans-serif';
           ctx.textAlign = 'left';
-          ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
+          if (axisMode !== 'time') ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
           ctx.textAlign = 'center';
-          ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 18);
+          ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 26);
           ctx.textAlign = 'right';
           ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
           ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
@@ -4465,9 +4465,9 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         ctx.fillStyle = 'rgba(180,186,196,0.36)';
         ctx.font = '7px "Segoe UI",system-ui,sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
+        if (axisMode !== 'time') ctx.fillText(axisValueLabel(viewMin), pad.l, pad.t + ph + 18);
         ctx.textAlign = 'center';
-        ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 18);
+        ctx.fillText(axisLabel(), pad.l + pw * 0.5, pad.t + ph + 26);
         ctx.textAlign = 'right';
         ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
         ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
