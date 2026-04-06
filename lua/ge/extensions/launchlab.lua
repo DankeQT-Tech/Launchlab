@@ -511,10 +511,14 @@ local function calculate(packet)
 
   -- Priority 3: well-known node names
   if not side then
-    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
-    local ax4l  = safeNode(nodes,"ax4l");  local rx1l  = safeNode(nodes,"rx1l");  local axshl = safeNode(nodes,"axshl")
-    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
-    local ax4r  = safeNode(nodes,"ax4r");  local rx1r  = safeNode(nodes,"rx1r");  local axshr = safeNode(nodes,"axshr")
+    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"flrx2l") or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
+    local ax4l  = safeNode(nodes,"ax4l")  or safeNode(nodes,"flax4l")
+    local rx1l  = safeNode(nodes,"rx1l")  or safeNode(nodes,"flrx1l") or safeNode(nodes,"rs2l")
+    local axshl = safeNode(nodes,"axshl") or safeNode(nodes,"flaxshl")
+    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"flrx2r") or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
+    local ax4r  = safeNode(nodes,"ax4r")  or safeNode(nodes,"flax4r")
+    local rx1r  = safeNode(nodes,"rx1r")  or safeNode(nodes,"flrx1r") or safeNode(nodes,"rs2r")
+    local axshr = safeNode(nodes,"axshr") or safeNode(nodes,"flaxshr")
     local haveL = rx2l and ax4l and rx1l and axshl
     local haveR = rx2r and ax4r and rx1r and axshr
     if haveL or haveR then
@@ -544,10 +548,14 @@ local function calculate(packet)
     end
   end
   if not (sideGeom.L and sideGeom.R) then
-    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
-    local ax4l, rx1l, axshl = safeNode(nodes,"ax4l"), safeNode(nodes,"rx1l"), safeNode(nodes,"axshl")
-    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
-    local ax4r, rx1r, axshr = safeNode(nodes,"ax4r"), safeNode(nodes,"rx1r"), safeNode(nodes,"axshr")
+    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"flrx2l") or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
+    local ax4l  = safeNode(nodes,"ax4l")  or safeNode(nodes,"flax4l")
+    local rx1l  = safeNode(nodes,"rx1l")  or safeNode(nodes,"flrx1l") or safeNode(nodes,"rs2l")
+    local axshl = safeNode(nodes,"axshl") or safeNode(nodes,"flaxshl")
+    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"flrx2r") or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
+    local ax4r  = safeNode(nodes,"ax4r")  or safeNode(nodes,"flax4r")
+    local rx1r  = safeNode(nodes,"rx1r")  or safeNode(nodes,"flrx1r") or safeNode(nodes,"rs2r")
+    local axshr = safeNode(nodes,"axshr") or safeNode(nodes,"flaxshr")
     if not sideGeom.L and rx2l and ax4l and rx1l and axshl then sideGeom.L = buildSideGeom(rx2l,ax4l,rx1l,axshl) end
     if not sideGeom.R and rx2r and ax4r and rx1r and axshr then sideGeom.R = buildSideGeom(rx2r,ax4r,rx1r,axshr) end
   end
