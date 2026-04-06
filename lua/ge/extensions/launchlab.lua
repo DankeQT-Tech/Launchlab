@@ -644,6 +644,8 @@ local function calculate(packet)
     Lc               = pt(Lc),
     La               = pt(La),
     cg0              = pt(cg0),
+    autoCogOk        = packet.autoCogOk,
+    cogMethod        = packet.cogMethod,
     ic               = pt(icForAntiSquat or ic),
     dsFrom           = pt(dsFrom),
     dsTo             = pt(dsTo),
