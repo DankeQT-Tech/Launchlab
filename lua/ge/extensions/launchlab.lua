@@ -8,7 +8,7 @@ local M = {}
 -- ─── Constants ───────────────────────────────────────────────────────────────
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
-local DEFAULT_CG_Z_M       = 0.12   -- metres above rear-axle centre (≈ 4.7″)
+local DEFAULT_CG_Z_M       = 0.50
 local DEFAULT_WHEELBASE_IN = 101.0
 local DEFAULT_LOG_STOP_DISTANCE_M = 402.0
 local LOG_TRANSBRAKE_THRESHOLD    = 0.5
