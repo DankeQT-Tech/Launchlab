@@ -4024,6 +4024,24 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           textPx(cgPx.x + 10, cgPx.y + 10, _dbgSrc, _dbgCol, 7.5, 400, 'start');
         }
 
+        // DEBUG: axle node positions
+        if (d.rearRadiusIn != null) {
+          var _axCol   = 'rgba(80,180,255,0.70)';
+          var _axLblCol = 'rgba(80,180,255,0.85)';
+          // Rear axle center is always at y=0, z=rearRadiusIn after coordinate transform
+          var _rz = d.rearRadiusIn;
+          dot(0, _rz, 4, null, _axCol, 1.2);
+          var _rPx = sc(0, _rz);
+          textPx(_rPx.x + 6, _rPx.y - 5, 'REAR ' + _rz.toFixed(1) + '"r', _axLblCol, 7.5, 400, 'start');
+          // Front axle center is at y=wheelbaseIn, z=frontRadiusIn
+          if (d.wheelbaseIn != null && d.frontRadiusIn != null) {
+            var _fz = d.frontRadiusIn;
+            dot(d.wheelbaseIn, _fz, 4, null, _axCol, 1.2);
+            var _fPx = sc(d.wheelbaseIn, _fz);
+            textPx(_fPx.x + 6, _fPx.y - 5, 'FRONT ' + _fz.toFixed(1) + '"r', _axLblCol, 7.5, 400, 'start');
+          }
+        }
+
         _endGeoSvgFrame(scene);
       }
 
