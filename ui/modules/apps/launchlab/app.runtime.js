@@ -4013,6 +4013,10 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           linePx({ x: cgPx.x, y: cgPx.y + 9 }, { x: cgPx.x, y: cgPx.y + 12 }, 'rgba(180,186,200,0.18)', 0.8);
           setLayer('labels', 'markers');
           textPx(cgPx.x + 10, cgPx.y - 12, 'CoG', 'rgba(180,186,200,0.45)', 8.5, 400, 'start');
+          // DEBUG: raw cg0 coordinates in inches
+          var _dbgY = typeof d.cg0.y === 'number' ? d.cg0.y.toFixed(1) : '?';
+          var _dbgZ = typeof d.cg0.z === 'number' ? d.cg0.z.toFixed(1) : '?';
+          textPx(cgPx.x + 10, cgPx.y, 'y=' + _dbgY + '" z=' + _dbgZ + '"', 'rgba(255,200,80,0.75)', 7.5, 400, 'start');
         }
 
         _endGeoSvgFrame(scene);
