@@ -1,0 +1,19 @@
+{
+  "domElement": "<launchlab-ecu></launchlab-ecu>",
+  "name": "DankeQT's ECU Timing Controller",
+  "description": "Real-time ignition timing modulator. Works on every vehicle — no jbeam ECU parts needed.",
+  "author": "DankeQT",
+  "version": "1.0",
+  "directive": "launchlabEcu",
+  "category": "Telemetry",
+  "isAuxiliary": false,
+  "interactive": "required",
+  "css": {
+    "left": "100px",
+    "top": "0px",
+    "width": "820px",
+    "height": "360px",
+    "min-width": "560px",
+    "min-height": "300px"
+  }
+}

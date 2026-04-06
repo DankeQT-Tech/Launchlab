@@ -1,0 +1,392 @@
+<div class="ecu-root">
+<style>
+/* ══════════════════════════════════════════════════════════════
+   DankeQT ECU Timing Controller — matches 4-Link Analyzer V5
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-ui:   "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-tech: "Bahnschrift SemiCondensed","Bahnschrift","Segoe UI Variable Text","Segoe UI",sans-serif;
+  --canvas-bg: #1a1a1a;
+  --bg:            #222222;
+  --bg-glass:      rgba(38,38,38,0.72);
+  --bg-topbar:     rgba(26,26,26,0.88);
+  --bg-sidebar:    rgba(28,28,28,0.78);
+  --bg-card-hover: rgba(255,255,255,0.06);
+  --border:        rgba(255,255,255,0.06);
+  --border-hi:     rgba(255,255,255,0.10);
+  --border-glow:   rgba(255,168,92,0.20);
+  --text:          rgba(240,242,248,0.92);
+  --text-2:        rgba(180,186,200,0.70);
+  --text-3:        rgba(130,138,158,0.50);
+  --accent:        #FF9843;
+  --accent-dim:    #cc7530;
+  --accent-glow:   rgba(255,152,67,0.15);
+  --accent-soft:   rgba(255,152,67,0.07);
+  --cyan:          #ffd6a7;
+  --danger:        #FF4C4C;
+  --ok:            #66bb6a;
+  --r-xs:3px; --r-sm:5px; --r-md:8px; --r-lg:12px;
+  --blur:20px; --blur-light:12px;
+}
+
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
+button { cursor:pointer; font-family:inherit }
+a { cursor:pointer; text-decoration:none }
+button,input,select,canvas,svg,label,.ecu-nav-item,.ecu-band,.ecu-trim-row,.ecu-panel-actions,.ecu-sidecar { -webkit-app-region:no-drag; app-region:no-drag }
+
+.ecu-root {
+  display:flex; flex-direction:column;
+  width:100%; height:100%; min-height:360px;
+  background:var(--bg);
+  background-image:
+    radial-gradient(circle at top left, rgba(255,170,92,0.16), transparent 42%),
+    linear-gradient(180deg, rgba(24,18,14,0.98), rgba(10,9,11,0.98));
+  color:var(--text); font-family:var(--font-ui); font-size:12px; line-height:1.5;
+  font-synthesis-weight:none; font-kerning:normal;
+  overflow:hidden;
+  border-radius:var(--r-lg); border:1px solid var(--border);
+  box-shadow:0 32px 80px rgba(0,0,0,0.55),0 4px 20px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.04);
+}
+
+/* ── Topbar ── */
+.ecu-topbar {
+  display:flex; align-items:center; padding:0 16px; height:46px;
+  background:var(--bg-topbar); backdrop-filter:blur(var(--blur)); -webkit-backdrop-filter:blur(var(--blur));
+  border-bottom:1px solid var(--border);
+  flex-shrink:0; gap:14px; position:relative; z-index:10;
+}
+.ecu-topbar::after {
+  content:''; position:absolute; bottom:0; left:5%; right:5%; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,152,67,0.28) 30%,rgba(255,210,140,0.12) 70%,transparent);
+}
+.ecu-logo-mark {
+  width:26px; height:26px; border:1px solid rgba(255,152,67,0.30); border-radius:var(--r-sm);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  background:rgba(255,152,67,0.06); box-shadow:0 0 16px rgba(255,152,67,0.12);
+}
+.ecu-logo-mark svg { width:14px; height:14px; stroke:var(--accent); fill:none; opacity:0.9 }
+.ecu-title-block { display:flex; flex-direction:column; justify-content:center; line-height:1.2; gap:1px }
+.ecu-title { font-size:11.5px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--text); white-space:nowrap }
+.ecu-title-sub { font-size:8px; letter-spacing:0.22em; text-transform:uppercase; color:rgba(255,214,167,0.72); font-weight:500 }
+.ecu-topbar-actions { display:flex; align-items:center; gap:6px; margin-left:auto }
+
+/* Buttons */
+.ecu-btn {
+  padding:5px 13px; border-radius:var(--r-sm); border:1px solid var(--border-hi);
+  background:rgba(255,255,255,0.04); backdrop-filter:blur(var(--blur-light));
+  color:var(--text-2); font-size:10px; font-weight:600; letter-spacing:0.04em; white-space:nowrap;
+  transition:all 0.15s; line-height:1.5;
+}
+.ecu-btn:hover { background:rgba(255,255,255,0.08); border-color:var(--border-glow); color:var(--text); box-shadow:0 0 12px rgba(255,152,67,0.08) }
+.ecu-btn--primary { background:rgba(255,138,61,0.20); border-color:rgba(255,168,92,0.38); color:var(--accent); font-weight:700 }
+.ecu-btn--primary:hover { background:rgba(255,138,61,0.30); border-color:rgba(255,168,92,0.55); box-shadow:0 0 20px rgba(255,152,67,0.18) }
+.ecu-btn--applied { background:rgba(102,187,106,0.18) !important; border-color:rgba(102,187,106,0.38) !important; color:var(--ok) !important }
+.ecu-btn--danger { background:rgba(255,76,76,0.12); border-color:rgba(255,76,76,0.35); color:#FF6B6B; font-weight:700 }
+.ecu-btn--danger:hover { background:rgba(255,76,76,0.20); border-color:rgba(255,76,76,0.55) }
+
+/* Status chip */
+.ecu-chip {
+  display:inline-flex; align-items:center; gap:7px; padding:4px 9px 4px 8px;
+  border-radius:999px; border:1px solid rgba(255,255,255,0.06);
+  background:rgba(255,255,255,0.03);
+  font-size:9px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase;
+  color:var(--text-3);
+}
+.ecu-chip-dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto; background:rgba(220,224,232,0.46) }
+.ecu-chip--active { color:var(--accent); border-color:rgba(255,152,67,0.22); background:rgba(255,152,67,0.10); box-shadow:0 0 16px rgba(255,152,67,0.10) }
+.ecu-chip--active .ecu-chip-dot { background:var(--accent); box-shadow:0 0 10px rgba(255,152,67,0.48) }
+
+/* Toggle (div-based, like V5) */
+.ecu-toggle { display:flex; align-items:center; gap:5px; cursor:pointer; user-select:none; padding:4px 10px; border-radius:var(--r-sm); border:1px solid var(--border); background:rgba(255,255,255,0.03) }
+.ecu-toggle-track { width:28px; height:14px; background:rgba(255,255,255,0.04); border:1px solid var(--border-hi); border-radius:7px; position:relative; transition:all 0.2s; flex-shrink:0 }
+.ecu-toggle-track.on { background:rgba(255,152,67,0.18); border-color:rgba(255,152,67,0.42) }
+.ecu-toggle-thumb { position:absolute; top:2px; left:2px; width:8px; height:8px; border-radius:50%; background:var(--text-3); transition:all 0.18s }
+.ecu-toggle-track.on .ecu-toggle-thumb { left:16px; background:var(--accent) }
+.ecu-toggle-label { font-size:9px; font-weight:600; letter-spacing:0.06em; color:var(--text-3) }
+.ecu-toggle-label.on { color:var(--text) }
+
+/* ── Body ── */
+.ecu-body { flex:1; display:flex; overflow:hidden; min-height:0 }
+
+/* Sidebar */
+.ecu-sidebar {
+  width:52px; flex-shrink:0; background:var(--bg-sidebar); backdrop-filter:blur(var(--blur)); -webkit-backdrop-filter:blur(var(--blur));
+  border-right:1px solid var(--border); display:flex; flex-direction:column; align-items:center;
+  padding:12px 0; gap:2px; user-select:none;
+}
+.ecu-nav-item {
+  width:38px; height:38px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:3px; border-radius:var(--r-sm); color:var(--text-3); border:1px solid transparent; transition:all 0.15s;
+}
+.ecu-nav-item:hover { color:var(--text-2); background:rgba(255,255,255,0.04) }
+.ecu-nav-item.active { color:var(--accent); background:rgba(255,152,67,0.08); border-color:rgba(255,152,67,0.18); box-shadow:0 0 16px rgba(255,152,67,0.08) }
+.ecu-nav-icon { font-size:13px; line-height:1 }
+.ecu-nav-label { font-size:6.5px; letter-spacing:0.12em; text-transform:uppercase; font-weight:600 }
+.ecu-nav-sep { width:22px; height:1px; background:var(--border); margin:4px 0 }
+
+/* Main */
+.ecu-main { flex:1; display:flex; flex-direction:column; overflow:hidden; min-width:0; min-height:0 }
+.ecu-tab-panel { flex:1; display:flex; flex-direction:column; overflow:hidden; min-height:0 }
+
+/* Panel header */
+.ecu-panel-header {
+  display:flex; align-items:center; padding:6px 14px; border-bottom:1px solid var(--border);
+  flex-shrink:0; gap:10px; min-height:34px; background:var(--bg-topbar); backdrop-filter:blur(var(--blur-light)); z-index:5;
+}
+.ecu-panel-title { font-size:8.5px; font-weight:700; color:var(--text-3); letter-spacing:0.20em; text-transform:uppercase }
+.ecu-panel-actions { display:flex; gap:5px; margin-left:auto; align-items:center }
+
+/* Graph layout */
+.ecu-graph-layout { flex:1; display:flex; overflow:hidden; min-height:0 }
+
+/* Canvas */
+.ecu-canvas-wrap { flex:1; padding:6px; display:flex; min-width:0; min-height:0 }
+.ecu-canvas {
+  width:100%; height:100%; display:block; flex:1; min-height:0;
+  border-radius:var(--r-md); border:1px solid var(--border);
+  background:var(--canvas-bg);
+  cursor:crosshair; touch-action:none;
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+
+/* Sidecar */
+.ecu-sidecar {
+  width:180px; min-width:150px; flex-shrink:0;
+  background:var(--bg-sidebar); backdrop-filter:blur(var(--blur)); -webkit-backdrop-filter:blur(var(--blur));
+  border-left:1px solid var(--border);
+  overflow-y:auto; padding:8px 7px; display:flex; flex-direction:column; gap:3px;
+}
+.ecu-sidecar::-webkit-scrollbar { width:3px }
+.ecu-sidecar::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.08); border-radius:2px }
+
+/* Hero card */
+.ecu-card--hero {
+  background:var(--bg-glass); backdrop-filter:blur(var(--blur));
+  border:1px solid rgba(255,255,255,0.06); border-radius:var(--r-md);
+  padding:14px 12px 11px; display:flex; flex-direction:column; gap:3px;
+  flex-shrink:0; margin-bottom:3px; position:relative; overflow:hidden;
+}
+.ecu-card--hero::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent 10%,rgba(255,152,67,0.28) 50%,transparent 90%);
+}
+.ecu-card--hero.hi { border-color:rgba(255,152,67,0.20); box-shadow:0 0 30px rgba(255,152,67,0.08),inset 0 0 40px rgba(255,152,67,0.04) }
+.ecu-hero-label { font-size:7.5px; letter-spacing:0.22em; text-transform:uppercase; color:var(--text-3); font-weight:700 }
+.ecu-hero-value { font-size:32px; font-weight:800; color:var(--accent); line-height:1; font-variant-numeric:tabular-nums; text-shadow:0 0 30px rgba(255,152,67,0.28) }
+.ecu-hero-sub { font-size:8.5px; color:var(--text-3) }
+
+.ecu-section { font-size:7px; letter-spacing:0.22em; text-transform:uppercase; color:var(--text-3); font-weight:700; padding:10px 6px 4px; flex-shrink:0; border-top:1px solid var(--border); margin-top:2px }
+.ecu-section:first-of-type { border-top:none; margin-top:0; padding-top:4px }
+
+.ecu-metric { display:flex; justify-content:space-between; align-items:center; padding:5px 8px; background:transparent; border-radius:var(--r-xs); border:1px solid transparent; transition:all 0.12s; flex-shrink:0 }
+.ecu-metric:hover { background:var(--bg-card-hover); border-color:var(--border) }
+.ecu-metric-label { color:var(--text-3); font-size:8.5px; letter-spacing:0.08em; text-transform:uppercase; flex-shrink:0; margin-right:6px; font-weight:600 }
+.ecu-metric-value { color:var(--text); font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; text-align:right }
+.ecu-metric-value--accent { color:var(--accent) }
+.ecu-metric-value--ok     { color:var(--ok) }
+.ecu-metric-value--dim    { color:var(--text-3) }
+
+/* Map tab */
+.ecu-map-body { flex:1; overflow-x:auto; overflow-y:hidden; padding:10px; display:flex; align-items:stretch; min-height:0; -webkit-app-region:no-drag; app-region:no-drag }
+.ecu-map-body::-webkit-scrollbar { height:4px }
+.ecu-map-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.10); border-radius:2px }
+.ecu-band-table { display:flex; gap:3px; min-width:max-content; align-items:stretch; height:100% }
+
+.ecu-band {
+  display:flex; flex-direction:column; align-items:center; width:50px; min-width:50px;
+  background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:var(--r-sm);
+  padding:5px 3px 4px; gap:3px; transition:border-color 0.15s,background 0.15s;
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+.ecu-band:hover { background:var(--bg-card-hover); border-color:rgba(255,255,255,0.10) }
+.ecu-band--active { border-color:var(--accent-dim) !important; background:var(--accent-soft) !important }
+.ecu-band-rpm { font-family:var(--font-tech); font-size:9px; letter-spacing:0.04em; color:var(--text-3); text-align:center; white-space:nowrap }
+.ecu-band--active .ecu-band-rpm { color:var(--accent) }
+.ecu-band-input {
+  width:100%; text-align:center; background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.08); border-radius:3px;
+  color:var(--text); font-family:var(--font-tech); font-size:14px; font-weight:700;
+  padding:1px 0; outline:none; -moz-appearance:textfield; -webkit-app-region:no-drag; app-region:no-drag;
+}
+.ecu-band-input::-webkit-outer-spin-button,.ecu-band-input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0 }
+.ecu-band-input:focus { border-color:var(--accent-dim); background:rgba(255,152,67,0.06) }
+.ecu-band-input--retard  { color:var(--accent) }
+.ecu-band-input--advance { color:var(--cyan) }
+.ecu-band-bar-wrap { width:100%; flex:1; min-height:28px; background:rgba(0,0,0,0.25); border-radius:3px; display:flex; align-items:flex-end; overflow:hidden }
+.ecu-band-bar { width:100%; border-radius:3px; transition:height 0.22s,background 0.22s }
+.ecu-band-eff { font-family:var(--font-tech); font-size:8px; color:var(--text-3); text-align:center }
+
+/* Trim row */
+.ecu-trim-row {
+  display:flex; align-items:center; gap:10px; flex-shrink:0;
+  padding:7px 14px; border-top:1px solid var(--border);
+  background:var(--bg-topbar); backdrop-filter:blur(var(--blur-light));
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+.ecu-trim-label { font-family:var(--font-tech); font-size:9px; letter-spacing:0.12em; color:var(--text-3); white-space:nowrap; text-transform:uppercase }
+.ecu-trim-slider {
+  flex:1; min-width:0; height:4px; -webkit-appearance:none; appearance:none;
+  background:linear-gradient(90deg,rgba(255,76,76,0.35),rgba(255,152,67,0.35) 67%,rgba(77,208,225,0.35));
+  border-radius:2px; outline:none; cursor:pointer;
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+.ecu-trim-slider::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); border:2px solid rgba(0,0,0,0.4); cursor:pointer }
+.ecu-trim-val { font-family:var(--font-tech); font-size:14px; font-weight:700; min-width:40px; text-align:right; white-space:nowrap }
+.ecu-trim-val--retard  { color:var(--accent) }
+.ecu-trim-val--advance { color:var(--cyan) }
+.ecu-trim-val--zero    { color:var(--text-3) }
+.ecu-trim-eff { font-size:9px; color:var(--text-3); white-space:nowrap; min-width:56px }
+</style>
+
+<!-- Topbar -->
+<header class="ecu-topbar">
+  <div class="ecu-logo-mark">
+    <svg viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
+      <path d="M2 4 L12 4 M2 7 L12 7 M2 10 L12 10" stroke-width="1.2"/>
+      <circle cx="4" cy="4" r="1.3" fill="currentColor"/>
+      <circle cx="9" cy="7" r="1.3" fill="currentColor"/>
+      <circle cx="6" cy="10" r="1.3" fill="currentColor"/>
+    </svg>
+  </div>
+  <div class="ecu-title-block">
+    <span class="ecu-title">ECU Timing Controller</span>
+    <span class="ecu-title-sub">Real-time timing map · All vehicles · DankeQT</span>
+  </div>
+  <div class="ecu-topbar-actions">
+    <label class="ecu-toggle" ng-click="enabled=!enabled">
+      <div class="ecu-toggle-track" ng-class="{on: enabled}">
+        <div class="ecu-toggle-thumb"></div>
+      </div>
+      <span class="ecu-toggle-label" ng-class="{on: enabled}">ENABLED</span>
+    </label>
+    <span class="ecu-chip" ng-class="{'ecu-chip--active': enabled && ecuState.engineFound}">
+      <span class="ecu-chip-dot"></span><span ng-bind="ecuChipLabel()"></span>
+    </span>
+    <button type="button" class="ecu-btn ecu-btn--primary"
+            ng-class="{'ecu-btn--applied': justApplied}"
+            ng-click="applyTiming()" ng-bind="justApplied ? 'APPLIED!' : 'APPLY'"></button>
+    <button type="button" class="ecu-btn ecu-btn--danger" ng-click="resetTiming()">RESET</button>
+  </div>
+</header>
+
+<!-- Body -->
+<div class="ecu-body">
+
+  <aside class="ecu-sidebar">
+    <a class="ecu-nav-item" ng-class="{active: tab==='graph'}" ng-click="tab='graph'">
+      <span class="ecu-nav-icon">&#9671;</span>
+      <span class="ecu-nav-label">Graph</span>
+    </a>
+    <div class="ecu-nav-sep"></div>
+    <a class="ecu-nav-item" ng-class="{active: tab==='map'}" ng-click="tab='map'">
+      <span class="ecu-nav-icon">&#9632;</span>
+      <span class="ecu-nav-label">Map</span>
+    </a>
+  </aside>
+
+  <div class="ecu-main">
+
+    <!-- GRAPH TAB -->
+    <div class="ecu-tab-panel" ng-show="tab==='graph'">
+      <div class="ecu-panel-header">
+        <span class="ecu-panel-title">Timing Curve · Torque Effect</span>
+        <div class="ecu-panel-actions">
+          <button type="button" class="ecu-btn" ng-click="presetMildRetard()">Mild Retard</button>
+          <button type="button" class="ecu-btn" ng-click="presetLaunchRetard()">Launch</button>
+          <button type="button" class="ecu-btn" ng-click="setFlatZero()">Flat 0°</button>
+        </div>
+      </div>
+      <div class="ecu-graph-layout">
+        <div class="ecu-canvas-wrap">
+          <canvas class="ecu-canvas" id="ecu-timing-canvas"
+                  ng-mousedown="onCanvasMouseDown($event)"
+                  ng-mousemove="onCanvasMouseMove($event)"
+                  ng-mouseup="onCanvasMouseUp($event)"
+                  ng-mouseleave="onCanvasMouseLeave($event)">
+          </canvas>
+        </div>
+        <div class="ecu-sidecar">
+          <div class="ecu-card--hero" ng-class="{hi: enabled && ecuState.engineFound}">
+            <span class="ecu-hero-label" ng-bind="currentRPM != null ? (currentRPM|number:0) + ' RPM' : '-- RPM'"></span>
+            <span class="ecu-hero-value" ng-bind="liveEffLabel()"></span>
+            <span class="ecu-hero-sub" ng-bind="liveDegLabel()"></span>
+          </div>
+
+          <div class="ecu-section" style="border-top:none;padding-top:4px">Engine</div>
+          <div class="ecu-metric">
+            <span class="ecu-metric-label">Status</span>
+            <span class="ecu-metric-value" ng-class="ecuState.engineFound ? 'ecu-metric-value--ok' : 'ecu-metric-value--accent'" ng-bind="ecuState.engineFound ? 'OK' : 'None'"></span>
+          </div>
+          <div class="ecu-metric" ng-show="ecuState.engineName">
+            <span class="ecu-metric-label">Device</span>
+            <span class="ecu-metric-value" style="font-size:9px;max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" ng-bind="ecuState.engineName"></span>
+          </div>
+          <div class="ecu-metric" ng-show="ecuState.maxTorqueNm">
+            <span class="ecu-metric-label">Peak Nm</span>
+            <span class="ecu-metric-value ecu-metric-value--accent" ng-bind="ecuState.maxTorqueNm | number:0"></span>
+          </div>
+
+          <div class="ecu-section">Map</div>
+          <div class="ecu-metric">
+            <span class="ecu-metric-label">Trim</span>
+            <span class="ecu-metric-value" ng-class="globalTrim < 0 ? 'ecu-metric-value--accent' : ''" ng-bind="trimLabel()"></span>
+          </div>
+          <div class="ecu-metric">
+            <span class="ecu-metric-label">Min eff.</span>
+            <span class="ecu-metric-value ecu-metric-value--accent" ng-bind="minEffPct() + '%'"></span>
+          </div>
+          <div class="ecu-metric">
+            <span class="ecu-metric-label">Max eff.</span>
+            <span class="ecu-metric-value" ng-bind="maxEffPct() + '%'"></span>
+          </div>
+          <div class="ecu-metric" ng-show="hoverRPM !== null">
+            <span class="ecu-metric-label">Hover</span>
+            <span class="ecu-metric-value ecu-metric-value--dim" ng-bind="hoverRPM"></span>
+          </div>
+        </div>
+      </div>
+      <div class="ecu-trim-row">
+        <span class="ecu-trim-label">Global Trim</span>
+        <input class="ecu-trim-slider" type="range" min="-40" max="10" step="1" ng-model="globalTrim" ng-change="redrawCanvas()">
+        <span class="ecu-trim-val" ng-class="{'ecu-trim-val--retard':globalTrim<0,'ecu-trim-val--advance':globalTrim>0,'ecu-trim-val--zero':globalTrim==0}" ng-bind="trimLabel()"></span>
+        <span class="ecu-trim-eff" ng-bind="trimEffPct() + '% torque'"></span>
+      </div>
+    </div>
+
+    <!-- MAP TAB -->
+    <div class="ecu-tab-panel" ng-show="tab==='map'">
+      <div class="ecu-panel-header">
+        <span class="ecu-panel-title">Per-RPM Timing Map</span>
+        <div class="ecu-panel-actions">
+          <button type="button" class="ecu-btn" ng-click="presetMildRetard()">Mild Retard</button>
+          <button type="button" class="ecu-btn" ng-click="presetLaunchRetard()">Launch</button>
+          <button type="button" class="ecu-btn" ng-click="setFlatZero()">Flat 0°</button>
+        </div>
+      </div>
+      <div class="ecu-map-body">
+        <div class="ecu-band-table">
+          <div class="ecu-band"
+               ng-repeat="band in bands track by band.rpm"
+               ng-class="{'ecu-band--active': isActiveBand($index)}">
+            <div class="ecu-band-rpm" ng-bind="band.rpm"></div>
+            <input class="ecu-band-input" type="number" min="-40" max="10" step="1"
+                   ng-model="band.degrees" ng-change="redrawCanvas()"
+                   ng-class="{'ecu-band-input--retard':band.degrees<0,'ecu-band-input--advance':band.degrees>0}">
+            <div class="ecu-band-bar-wrap">
+              <div class="ecu-band-bar" ng-style="getCellBarStyle(band)"></div>
+            </div>
+            <div class="ecu-band-eff" ng-bind="cellEffLabel(band)"></div>
+          </div>
+        </div>
+      </div>
+      <div class="ecu-trim-row">
+        <span class="ecu-trim-label">Global Trim</span>
+        <input class="ecu-trim-slider" type="range" min="-40" max="10" step="1" ng-model="globalTrim" ng-change="redrawCanvas()">
+        <span class="ecu-trim-val" ng-class="{'ecu-trim-val--retard':globalTrim<0,'ecu-trim-val--advance':globalTrim>0,'ecu-trim-val--zero':globalTrim==0}" ng-bind="trimLabel()"></span>
+        <span class="ecu-trim-eff" ng-bind="trimEffPct() + '% torque'"></span>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>

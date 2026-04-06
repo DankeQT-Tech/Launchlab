@@ -1,0 +1,19 @@
+{
+  "domElement": "<launchlab></launchlab>",
+  "name": "DankeQT's LaunchLab",
+  "description": "LaunchLab — drag launch optimizer: geometry, anti-squat, TC, shifter, data logging.",
+  "author": "DankeQT",
+  "version": "2.0",
+  "directive": "launchlab",
+  "category": "Telemetry",
+  "isAuxiliary": false,
+  "interactive": "required",
+  "css": {
+    "left": "100px",
+    "top": "0px",
+    "width": "900px",
+    "height": "560px",
+    "min-width": "600px",
+    "min-height": "380px"
+  }
+}
