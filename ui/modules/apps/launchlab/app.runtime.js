@@ -3557,6 +3557,13 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         minY -= padY; maxY += padY;
         minZ -= padZ; maxZ += padZ + rr * 0.7;
 
+        // Symmetrize Y around the wheelbase midpoint so the ground plane
+        // extends equally behind the rear axle and beyond the front axle.
+        var wbMid   = wb / 2;
+        var reach   = Math.max(maxY - wbMid, wbMid - minY);
+        minY = wbMid - reach;
+        maxY = wbMid + reach;
+
         var spanY = maxY - minY || 1;
         var spanZ = maxZ - minZ || 1;
         var baseScale = Math.min(W * 0.90 / spanY, H * 0.80 / spanZ);
