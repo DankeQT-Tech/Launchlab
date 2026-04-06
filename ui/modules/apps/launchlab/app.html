@@ -1175,20 +1175,33 @@ label,
   background:rgba(255,152,67,0.10);
   border-color:rgba(255,152,67,0.22);
 }
-.fl-tab-panel--log .fl-log-chip--danger {
-  color:rgba(255,100,100,0.80);
-  border-color:rgba(255,76,76,0.18);
+.fl-run-switcher-title {
+  display:flex; justify-content:space-between; align-items:center;
 }
-.fl-tab-panel--log .fl-log-chip--danger:hover {
-  background:rgba(255,76,76,0.10);
-  border-color:rgba(255,76,76,0.28);
+.fl-run-switcher {
+  display:flex; gap:0;
+  border:1px solid rgba(255,255,255,0.10);
+  border-radius:4px; overflow:hidden;
 }
-.fl-tab-panel--log .fl-plot-kpi--actions {
-  gap:6px;
-  justify-content:flex-start;
+.fl-run-btn {
+  padding:2px 8px;
+  background:transparent;
+  border:none;
+  color:var(--text-3);
+  font-size:8px; font-weight:700; letter-spacing:0.10em;
+  font-family:var(--font-ui);
+  cursor:pointer;
+  transition:background 0.12s, color 0.12s;
 }
-.fl-ghost-run-card {
-  border-left:2px solid rgba(255,255,255,0.10);
+.fl-run-btn + .fl-run-btn {
+  border-left:1px solid rgba(255,255,255,0.10);
+}
+.fl-run-btn.is-active {
+  background:rgba(255,152,67,0.14);
+  color:var(--accent);
+}
+.fl-run-btn.is-disabled {
+  opacity:0.30; cursor:default; pointer-events:none;
 }
 .fl-tab-panel--log .fl-log-option-menu {
   border-radius:5px;
@@ -1655,8 +1668,16 @@ label,
             </div>
             <aside class="fl-plot-sidecar">
               <div class="fl-plot-card">
-                <div class="fl-plot-card-title">Session</div>
-                <div class="fl-plot-kpi">
+                <div class="fl-plot-card-title fl-run-switcher-title">
+                  <span>Session</span>
+                  <div class="fl-run-switcher">
+                    <button type="button" class="fl-run-btn" ng-class="{'is-active': logViewRun === 1}"
+                      onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'switchLogRun', 1)">1</button>
+                    <button type="button" class="fl-run-btn" ng-class="{'is-active': logViewRun === 2, 'is-disabled': !logHasGhost}"
+                      onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'switchLogRun', 2)">2</button>
+                  </div>
+                </div>
+                <div class="fl-plot-kpi" ng-if="logViewRun === 1">
                   <span class="fl-plot-kpi-label">Status</span>
                   <span class="fl-session-status"
                         ng-class="{
@@ -1669,34 +1690,24 @@ label,
                     <span>{{ logStatusLabel() }}</span>
                   </span>
                 </div>
+                <div class="fl-plot-kpi" ng-if="logViewRun === 2">
+                  <span class="fl-plot-kpi-label">Status</span>
+                  <span class="fl-plot-kpi-value">Saved</span>
+                </div>
                 <div class="fl-plot-kpi">
                   <span class="fl-plot-kpi-label">Samples</span>
-                  <span class="fl-plot-kpi-value">{{ logState.sampleCount }}</span>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 1">{{ logState.sampleCount }}</span>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 2">{{ logGhostSampleCount }}</span>
                 </div>
                 <div class="fl-plot-kpi">
                   <span class="fl-plot-kpi-label">Duration</span>
-                  <span class="fl-plot-kpi-value">{{ logDurationS() | number:1 }} s</span>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 1">{{ logDurationS() | number:1 }} s</span>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 2">{{ logGhostDurationS | number:1 }} s</span>
                 </div>
                 <div class="fl-plot-kpi">
                   <span class="fl-plot-kpi-label">Distance</span>
-                  <span class="fl-plot-kpi-value">{{ fmtDistance(logState.distanceM) }}</span>
-                </div>
-              </div>
-              <div class="fl-plot-card fl-ghost-run-card" ng-if="logHasGhost">
-                <div class="fl-plot-card-title">Ghost Run</div>
-                <div class="fl-plot-kpi">
-                  <span class="fl-plot-kpi-label">Samples</span>
-                  <span class="fl-plot-kpi-value">{{ logGhostSampleCount }}</span>
-                </div>
-                <div class="fl-plot-kpi fl-plot-kpi--actions">
-                  <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logGhostVisible}"
-                    onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogGhost')">
-                    {{ logGhostVisible ? 'Visible' : 'Hidden' }}
-                  </button>
-                  <button type="button" class="fl-log-chip fl-log-chip--danger"
-                    onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'clearLogGhost')">
-                    Clear
-                  </button>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 1">{{ fmtDistance(logState.distanceM) }}</span>
+                  <span class="fl-plot-kpi-value" ng-if="logViewRun === 2">{{ fmtDistance(logGhostDistanceM) }}</span>
                 </div>
               </div>
               <div class="fl-plot-card">
