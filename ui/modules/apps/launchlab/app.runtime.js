@@ -3824,6 +3824,21 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           [1,    'rgba(55,48,36,0)']
         ]);
         rectPx(_gfLeft, _gfTop, _gfW, _gfDepth, 0, 'url(#' + _gfId + ')');
+        // Soft horizontal edge fades — overlay background colour on left/right ~18%
+        var _gfFadeW = _gfW * 0.18;
+        var _gfBg = 'rgba(20,18,16,0.97)';
+        var _gfFlId = uid + '-gffl';
+        var _gfFrId = uid + '-gffr';
+        addLinearGradient(_gfFlId, _gfLeft, _gfTop, _gfLeft + _gfFadeW, _gfTop, [
+          [0, _gfBg],
+          [1, 'rgba(20,18,16,0)']
+        ]);
+        addLinearGradient(_gfFrId, _gfLeft + _gfW - _gfFadeW, _gfTop, _gfLeft + _gfW, _gfTop, [
+          [0, 'rgba(20,18,16,0)'],
+          [1, _gfBg]
+        ]);
+        rectPx(_gfLeft, _gfTop, _gfFadeW, _gfDepth, 0, 'url(#' + _gfFlId + ')');
+        rectPx(_gfLeft + _gfW - _gfFadeW, _gfTop, _gfFadeW, _gfDepth, 0, 'url(#' + _gfFrId + ')');
         var hatchLeft = Math.min(frontPx.x, rearPx.x);
         var hatchRight = Math.max(frontPx.x, rearPx.x);
         var hStep = Math.max(14, (hatchRight - hatchLeft + 60) / 14);
