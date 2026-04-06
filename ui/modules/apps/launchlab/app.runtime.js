@@ -4216,7 +4216,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
               plotLabel: String(marker.label).replace(/\s+/g, '').toUpperCase(),
               rowIndex: rowIndex,
               xValue: xv,
-              x: px
+              x: px,
+              timeS: (rows[rowIndex] && rows[rowIndex].t != null) ? parseFloat(rows[rowIndex].t) : null
             });
           }
           return visible;
@@ -4479,6 +4480,12 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           timelineMarkers.forEach(function(marker) {
             var tx = _clamp(marker.x, pad.l + 12, pad.l + pw - 12);
             ctx.fillText(marker.plotLabel, tx, pad.t - 10);
+            // Time at marker — shown below the x-axis line
+            if (marker.timeS !== null && marker.timeS !== undefined && isFinite(marker.timeS)) {
+              ctx.fillStyle = 'rgba(200,208,220,0.52)';
+              ctx.fillText(marker.timeS.toFixed(2) + 's', tx, pad.t + ph + 18);
+              ctx.fillStyle = 'rgba(234,238,244,0.44)';
+            }
           });
           ctx.restore();
         }
