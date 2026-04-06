@@ -4044,8 +4044,10 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
 
         // DEBUG: 4-link arm node points (Uc=upper chassis, Ua=upper axle, Lc=lower chassis, La=lower axle)
         var _4lNodes = [
-          { p: d.Uc, lbl: 'Uc' }, { p: d.Ua, lbl: 'Ua' },
-          { p: d.Lc, lbl: 'Lc' }, { p: d.La, lbl: 'La' }
+          { p: d.Uc, lbl: 'Uc (' + ((d.launchlabSel && d.launchlabSel.rx2) || '?') + ')' },
+          { p: d.Ua, lbl: 'Ua (' + ((d.launchlabSel && d.launchlabSel.ax4) || '?') + ')' },
+          { p: d.Lc, lbl: 'Lc (' + ((d.launchlabSel && d.launchlabSel.rx1) || '?') + ')' },
+          { p: d.La, lbl: 'La (' + ((d.launchlabSel && d.launchlabSel.axsh) || '?') + ')' }
         ];
         var _4lCol = 'rgba(255,160,40,0.85)';
         for (var _ni = 0; _ni < _4lNodes.length; _ni++) {
