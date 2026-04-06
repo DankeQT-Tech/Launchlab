@@ -4042,6 +4042,21 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           }
         }
 
+        // DEBUG: 4-link arm node points (Uc=upper chassis, Ua=upper axle, Lc=lower chassis, La=lower axle)
+        var _4lNodes = [
+          { p: d.Uc, lbl: 'Uc' }, { p: d.Ua, lbl: 'Ua' },
+          { p: d.Lc, lbl: 'Lc' }, { p: d.La, lbl: 'La' }
+        ];
+        var _4lCol = 'rgba(255,160,40,0.85)';
+        for (var _ni = 0; _ni < _4lNodes.length; _ni++) {
+          var _n = _4lNodes[_ni];
+          if (_n.p && _n.p.y != null && _n.p.z != null) {
+            dot(_n.p.y, _n.p.z, 4, 'rgba(255,160,40,0.55)', _4lCol, 1.2);
+            var _nPx = sc(_n.p.y, _n.p.z);
+            textPx(_nPx.x + 5, _nPx.y - 5, _n.lbl + ' (' + _n.p.y.toFixed(1) + '," ' + _n.p.z.toFixed(1) + '")', _4lCol, 7.5, 400, 'start');
+          }
+        }
+
         _endGeoSvgFrame(scene);
       }
 
