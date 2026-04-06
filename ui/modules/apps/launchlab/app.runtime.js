@@ -293,6 +293,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       var _tuneOriginals  = {};   // name → vehicle-default value (first load)
       var _presetOriginals = null;  // name → value from last loaded preset (reset target)
       var _tunePending    = {};   // name → true if slider moved but not yet applied
+      var _tuneVarsFingerprint = null;  // detect parts changes (var set changes)
 
       // Detect front / rear from variable name
       var _tuneFR = function(name) {
@@ -353,6 +354,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           var tv = tvars[i];
           var cat = (tv.category && tv.category !== '') ? tv.category : 'Other';
           cat = cat.charAt(0).toUpperCase() + cat.slice(1);
+          var origCat = cat;  // save original jbeam category before any overrides
           // Name-based overrides: force certain vars into a specific category
           if (/scramble/i.test(tv.name)) { cat = 'Engine'; tv = Object.assign({}, tv, { unit: '' }); }
           // Force ballast, fuel, force-feedback and wheelie bar vars into Other (→ General) — check name AND title
@@ -366,8 +368,13 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           // 4-link axle mount variables (contain "LK_" e.g. $1UpperLK_Height, $5BLLowerLK_Height):
           // Force all into Suspension so they merge into the single "Chassis" subgroup,
           // and generate a readable display name from the raw jbeam variable name.
-          if (/LK_/i.test(tv.name)) {
+          // Also catch by title for mods that use a different variable naming convention
+          // (e.g. "4-Link Upper Link Angle" title but no LK_ in the variable name).
+          var _lkSide = (origCat === 'Suspension') ? 'axle' : 'chassi';  // used later in other[] classification
+          if (/LK_/i.test(tv.name) ||
+              ((origCat === 'Chassis' || origCat === 'Suspension') && /4[-. ]?link/i.test(tv.title || ''))) {
             cat = 'Suspension';
+            tv = Object.assign({}, tv, { _lkSide: _lkSide });
             // Only generate a display name if jbeam didn't supply one
             if (!tv.title || tv.title === tv.name || tv.title === '') {
               var lkRaw = tv.name.replace(/^\$\d*/, '').replace(/^\d+/, '');
@@ -409,6 +416,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             _rawMin:     tv.min,
             _rawMax:     tv.max,
             _hasDis:     hasDis,
+            _origCat:    origCat,
+            _lkSide:     tv._lkSide || null,  // 'axle' or 'chassi' — only set on 4-link vars
           };
           catMap[cat].push(item);
 
@@ -436,6 +445,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             // Order: Spring Height → Spring Rate → Bump → Fast Bump → Rebound → Fast Rebound → Anti-Roll → other
             var _suspPri = function(dn) {
               var d = (dn || '').toLowerCase();
+              if (/velocity split/.test(d) && /rebound/.test(d)) return 8;
+              if (/velocity split/.test(d))  return 7;
               if (/anti.?roll/.test(d))      return 6;
               if (/fast bump/.test(d))       return 1;
               if (/\bbump/.test(d))          return 0;
@@ -456,6 +467,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
               if (!fr && catU === 'WHEELS' && /steer/i.test(catVars[vi].name)) fr = 'FRONT';
               if (fr === 'FRONT') front.push(catVars[vi]);
               else if (fr === 'REAR') rear.push(catVars[vi]);
+              // Suspension vars with no F/R suffix and not a 4-link mount → route to rear
+              else if (!catVars[vi]._lkSide && catVars[vi]._origCat === 'Suspension') rear.push(catVars[vi]);
               else other.push(catVars[vi]);
             }
             front.sort(_suspSort);
@@ -474,7 +487,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
               // Upper vars sort before Lower within each column.
               var lkAxle = [], lkChassi = [], lkOther = [];
               var _lkUpperLower = function(a, b) {
-                var au = /upper/i.test(a.displayName), bu = /upper/i.test(b.displayName);
+                var au = /upper|^top\b|\btop\s/i.test(a.displayName), bu = /upper|^top\b|\btop\s/i.test(b.displayName);
                 return au === bu ? 0 : au ? -1 : 1;
               };
               var lkLength = [];
@@ -483,11 +496,14 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
                 var dn      = other[oi].displayName || '';
                 // Classify by raw jbeam variable name — reliable regardless of jbeam-supplied titles
                 if      (/LK_Length/i.test(rawName))                             lkLength.push(other[oi]);
-                // Sus* prefix = axle mount; TL/TR/BL/BR corner prefix = axle mount
-                else if (/^\$?\d*Sus[A-Z]/i.test(rawName) || /^\$?\d*(TL|TR|BL|BR)/i.test(rawName)) lkAxle.push(other[oi]);
-                // Bare Upper/LowerLK = chassis mount (no axle-side prefix)
+                // Sus anywhere in name = axle-side mount (covers $1SusUpperLK and $1TLSusUpperLK variants)
+                else if (/Sus/i.test(rawName))                                   lkAxle.push(other[oi]);
+                // No Sus + LK_ = chassis-side mount
                 else if (/LK_/i.test(rawName))                                   lkChassi.push(other[oi]);
-                // Fallback: classify by display name keywords
+                // Vars flagged as 4-link via title match: _lkSide tells which column
+                else if (other[oi]._lkSide === 'axle')                           lkAxle.push(other[oi]);
+                else if (other[oi]._lkSide === 'chassi')                         lkChassi.push(other[oi]);
+                // Fallback: display name keywords
                 else if (/\blength\b/i.test(dn))                                 lkLength.push(other[oi]);
                 else if (/\baxle\b/i.test(dn) || /chass|frame/i.test(dn))        ((/\baxle\b/i.test(dn)) ? lkAxle : lkChassi).push(other[oi]);
                 else                                                              lkOther.push(other[oi]);
@@ -653,12 +669,12 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         for (var si = 0; si < groups.length; si++) {
           scMap[_groupSuperCat(groups[si])].push(groups[si]);
         }
-        // Always put 4-link groups first within Suspension
+        // Always put 4-link / axle-chassi groups first within Suspension
         scMap.suspension.sort(function(a, b) {
           var ah = ((a.paired ? (a.left && a.left.heading) : a.heading) || '').toUpperCase();
           var bh = ((b.paired ? (b.left && b.left.heading) : b.heading) || '').toUpperCase();
-          var a4 = /4.LINK/.test(ah) ? 0 : 1;
-          var b4 = /4.LINK/.test(bh) ? 0 : 1;
+          var a4 = /4.LINK|AXLE|CHASSI/.test(ah) ? 0 : 1;
+          var b4 = /4.LINK|AXLE|CHASSI/.test(bh) ? 0 : 1;
           return a4 - b4;
         });
         if (!$scope.tuneSuperCatCollapsed) $scope.tuneSuperCatCollapsed = {};
@@ -1740,19 +1756,37 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         if (!d) return;
         _commitScope(function() {
           // Detect vehicle switch — load saved config or reset to defaults
-          if (d.vehicleKey && d.vehicleKey !== _activeVehicleKey) {
+          var vehicleChanged = d.vehicleKey && d.vehicleKey !== _activeVehicleKey;
+          if (vehicleChanged) {
             _activeVehicleKey = d.vehicleKey;
             _loadVehicleConfig(_activeVehicleKey);
             _sendTCConfig();
             _applyShifterConfig();
+            // Clear tuning state so the new vehicle's vars are built fresh
+            $scope.tuneGroups    = [];
+            _tuneOriginals       = {};
+            _presetOriginals     = null;
+            _tunePending         = {};
+            _tuneVarsFingerprint = null;
           }
           $scope.data = d;
           if (d.presets) {
             $scope.presets = d.presets;
           }
           if (d.tuningVars) {
+            // Build a fingerprint of the current var-set (names only) to detect parts changes.
+            // When the fingerprint changes the vehicle's available tuning vars have changed → rebuild.
+            var fp = d.tuningVars.map(function(v) { return v.name; }).sort().join('|');
+            var varsChanged = fp !== _tuneVarsFingerprint;
+            if (varsChanged) {
+              _tuneVarsFingerprint = fp;
+              $scope.tuneGroups = [];
+              _tuneOriginals    = {};
+              _presetOriginals  = null;
+              _tunePending      = {};
+            }
             if (!$scope.tuneGroups.length) {
-              // Initial / tab not yet opened: build full structure
+              // Initial build or after vehicle/parts switch
               _buildTuneGroups(d.tuningVars);
             } else if ($scope.tab === 'tuning') {
               // Tab is open: refresh values in-place, never tear down groups

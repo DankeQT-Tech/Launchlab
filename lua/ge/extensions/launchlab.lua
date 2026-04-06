@@ -34,6 +34,7 @@ local lastPacket         = nil
 local lastCalc           = nil
 local lastTuningVars     = nil   -- cached separately so UI always has them even when lastCalc is nil
 local _tuningVarsDirty   = true  -- set true whenever vars may have changed; read only then
+local _lastVarsFingerprint = nil  -- detect parts changes: fingerprint of tuning var names
 local _lastKnownVehicleId = nil  -- detect vehicle switches without a respawn
 local _vehicleKey         = nil  -- stable cross-session key: mainPartName_configName
 local _lastTCConfig      = nil   -- last TC config JSON; saved to disk, re-sent after respawn
@@ -867,9 +868,10 @@ function M.on4linkDataCollected(data)
     requestSuspensionBeamDetect(true)
   end
   if data.vehicleId ~= _lastKnownVehicleId then
-    _lastKnownVehicleId = data.vehicleId
-    _vehicleKey         = _buildVehicleKey()
-    _tuningVarsDirty = true
+    _lastKnownVehicleId  = data.vehicleId
+    _vehicleKey          = _buildVehicleKey()
+    _tuningVarsDirty     = true
+    _lastVarsFingerprint = nil
   elseif lastBeamDetect == nil then
     requestSuspensionBeamDetect(false)
   end
@@ -994,6 +996,26 @@ function M.onUpdate(dt)
     _uiSendTimer = 0
     if guihooks then
       -- Only refresh tuning vars when something changed (respawn, vehicle switch, reset)
+      -- Also detect parts changes: build a fingerprint of current var names each tick
+      -- and mark dirty when it differs (same vehicleId but different parts loaded).
+      if not _tuningVarsDirty then
+        local ok2, fp = pcall(function()
+          local pv = core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
+          if not pv or not pv.vdata or type(pv.vdata.variables) ~= "table" then return nil end
+          local names = {}
+          for _, vv in pairs(pv.vdata.variables) do
+            if type(vv) == "table" and vv.type == "range" then
+              names[#names + 1] = tostring(vv.name or "")
+            end
+          end
+          table.sort(names)
+          return table.concat(names, "|")
+        end)
+        if ok2 and fp and fp ~= _lastVarsFingerprint then
+          _lastVarsFingerprint = fp
+          _tuningVarsDirty = true
+        end
+      end
       if _tuningVarsDirty then
         local tv = getTuningVars()
         if tv then lastTuningVars = tv; _tuningVarsDirty = false end
