@@ -1971,7 +1971,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       var _shifterHasLoaded = false;
 
       $scope.shifter = {
-        enabled: true,
+        enabled: false,
         transmissionType: 'th400',
         shift12RPM: 7600,
         shift23RPM: 7450,
@@ -3933,7 +3933,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           linePx(floorA, floorB, 'url(#' + cfEdgeId + ')', 1.0, null, 'butt');
 
           // Tire arc — radius = exact distance from tire center to floorA, so they connect
-          var tireCenter  = sc(0, rr);
+          // tireCenter tracks lcDelta so the wheel arch moves with the body (squat/anti-squat)
+          var tireCenter  = sc(0, rr + lcDelta);
           var adx         = floorA.x - tireCenter.x;
           var ady         = floorA.y - tireCenter.y;
           var arcR        = Math.sqrt(adx * adx + ady * ady);
