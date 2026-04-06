@@ -4474,6 +4474,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
 
         if (timelineMarkers.length) {
           ctx.save();
+          ctx.save();
           ctx.font = '7px "Segoe UI",system-ui,sans-serif';
           ctx.fillStyle = 'rgba(234,238,244,0.44)';
           ctx.textAlign = 'center';
@@ -4482,9 +4483,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             ctx.fillText(marker.plotLabel, tx, pad.t - 10);
             // Time at marker — shown below the x-axis line
             if (marker.timeS !== null && marker.timeS !== undefined && isFinite(marker.timeS)) {
-              ctx.fillStyle = 'rgba(200,208,220,0.52)';
-              ctx.fillText(marker.timeS.toFixed(2) + 's', tx, pad.t + ph + 18);
-              ctx.fillStyle = 'rgba(234,238,244,0.44)';
+              ctx.save();
+              ctx.font = '8.5px "Segoe UI",system-ui,sans-serif';
+              ctx.fillStyle = 'rgba(200,208,220,0.68)';
+              ctx.fillText(marker.timeS.toFixed(3) + 's', tx, pad.t + ph + 18);
+              ctx.restore();
             }
           });
           ctx.restore();
