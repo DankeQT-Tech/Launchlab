@@ -61,6 +61,9 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         transbrakeArmed: false,
         rows: [], cols: [],
       };
+      $scope.logHasGhost       = false;
+      $scope.logGhostVisible   = true;
+      $scope.logGhostSampleCount = 0;
       $scope.logOptions = {
         masterEnabled: true,
         autoStartOnTransbrake: true,
@@ -1437,7 +1440,18 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         $scope.logState.distanceM = 0;
         $scope.logState.rows = [];
         $scope.logState.cols = [];
+        _logGhostRun = null;
+        $scope.logHasGhost = false;
+        $scope.logGhostSampleCount = 0;
         _resetLogView();
+      };
+      $scope.toggleLogGhost = function() {
+        $scope.logGhostVisible = !$scope.logGhostVisible;
+      };
+      $scope.clearLogGhost = function() {
+        _logGhostRun = null;
+        $scope.logHasGhost = false;
+        $scope.logGhostSampleCount = 0;
       };
       $scope.toggleLogMaster = function() {
         $scope.logOptions.masterEnabled = !$scope.logOptions.masterEnabled;
@@ -1832,7 +1846,15 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         if (!d) return;
         _commitScope(function() {
           var rows = _asArray($scope.logState.rows);
-          if ((d.sampleCount || 0) === 0 && !d.row) rows = [];
+          if ((d.sampleCount || 0) === 0 && !d.row) {
+            // New log starting — snapshot current run as ghost
+            if (rows.length > 20) {
+              _logGhostRun = { rows: rows.slice() };
+              $scope.logHasGhost = true;
+              $scope.logGhostSampleCount = rows.length;
+            }
+            rows = [];
+          }
           $scope.logState.active      = !!d.active;
           $scope.logState.paused      = !!d.paused;
           $scope.logState.transbrakeArmed = !!d.transbrakeArmed;
@@ -2076,6 +2098,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       // ─────────────────────────────────────────────
       var _geomCanvas = null;
       var _logCanvas  = null;
+      var _logGhostRun = null;  // snapshot of previous run for comparison
       var _rafId      = null;
       var _geomObs    = null;
       var _logObs     = null;
@@ -4054,6 +4077,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
 
       function _drawLoggedSignalsPlot(canvas) {
         var rows = _asArray($scope.logState.rows);
+        var ghostRows = (_logGhostRun && $scope.logGhostVisible && _logGhostRun.rows.length > 1) ? _logGhostRun.rows : [];
+        var gn = ghostRows.length;
         var enabledChs = $scope.logSignals.filter(function(c) { return c.enabled; });
         var ctx = canvas.getContext('2d');
         var dpr = canvas._dpr  || 1;
@@ -4113,6 +4138,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         }
 
         var xVals = rows.map(axisValue);
+        var ghostXVals = ghostRows.map(axisValue);
         var finiteX = xVals.filter(function(v) { return v !== null && v !== undefined && isFinite(v); });
         if (finiteX.length < 2) {
           ctx.fillStyle = 'rgba(200,200,200,0.30)';
@@ -4205,6 +4231,15 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             if (v > mx) mx = v;
             count++;
           }
+          // Include ghost data in Y range so both runs share the same scale
+          for (var gi = 0; gi < gn; gi++) {
+            var gxv = ghostXVals[gi];
+            var gv = ghostRows[gi][ch.key];
+            if (!isVisibleX(gxv) || gv === null || gv === undefined || isNaN(gv)) continue;
+            if (gv < mn) mn = gv;
+            if (gv > mx) mx = gv;
+            count++;
+          }
           if (!count) return;
           var rng = mx - mn;
           if (Math.abs(rng) < 1e-9) {
@@ -4292,6 +4327,37 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           ctx.fillText(axisValueLabel(viewMax), pad.l + pw, pad.t + ph + 18);
           ctx.fillText('PER-SIGNAL SCALE', pad.l - 6, pad.t - 10);
           return;
+        }
+
+        // Ghost run — drawn first, behind live lines (dimmer, dashed)
+        if (gn > 1) {
+          enabledChs.forEach(function(ch) {
+            var rangeData = channelRanges[ch.key];
+            if (!rangeData) return;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(pad.l - 12, pad.t, pw + 12, ph);
+            ctx.clip();
+            ctx.beginPath();
+            var gfirst = true;
+            for (var gi = 0; gi < gn; gi++) {
+              var gv = ghostRows[gi][ch.key];
+              var gpx = plotXValue(ghostXVals[gi]);
+              if (gv === null || gv === undefined || isNaN(gv) || gpx === null) { gfirst = true; continue; }
+              var gpy = pad.t + ph - ((gv - rangeData.min) / rangeData.range) * ph;
+              if (gfirst) { ctx.moveTo(Math.max(pad.l - 10, gpx - 10), gpy); ctx.lineTo(gpx, gpy); gfirst = false; }
+              else { ctx.lineTo(gpx, gpy); }
+            }
+            ctx.setLineDash([4, 6]);
+            ctx.globalAlpha = 0.38;
+            ctx.strokeStyle = ch.color;
+            ctx.lineWidth = 0.85;
+            ctx.lineJoin = 'round';
+            ctx.lineCap  = 'round';
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          });
         }
 
         enabledChs.forEach(function(ch, ci) {

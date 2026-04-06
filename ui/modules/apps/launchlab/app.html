@@ -1175,6 +1175,21 @@ label,
   background:rgba(255,152,67,0.10);
   border-color:rgba(255,152,67,0.22);
 }
+.fl-tab-panel--log .fl-log-chip--danger {
+  color:rgba(255,100,100,0.80);
+  border-color:rgba(255,76,76,0.18);
+}
+.fl-tab-panel--log .fl-log-chip--danger:hover {
+  background:rgba(255,76,76,0.10);
+  border-color:rgba(255,76,76,0.28);
+}
+.fl-tab-panel--log .fl-plot-kpi--actions {
+  gap:6px;
+  justify-content:flex-start;
+}
+.fl-ghost-run-card {
+  border-left:2px solid rgba(255,255,255,0.10);
+}
 .fl-tab-panel--log .fl-log-option-menu {
   border-radius:5px;
   background:rgba(24,26,30,0.98);
@@ -1665,6 +1680,23 @@ label,
                 <div class="fl-plot-kpi">
                   <span class="fl-plot-kpi-label">Distance</span>
                   <span class="fl-plot-kpi-value">{{ fmtDistance(logState.distanceM) }}</span>
+                </div>
+              </div>
+              <div class="fl-plot-card fl-ghost-run-card" ng-if="logHasGhost">
+                <div class="fl-plot-card-title">Ghost Run</div>
+                <div class="fl-plot-kpi">
+                  <span class="fl-plot-kpi-label">Samples</span>
+                  <span class="fl-plot-kpi-value">{{ logGhostSampleCount }}</span>
+                </div>
+                <div class="fl-plot-kpi fl-plot-kpi--actions">
+                  <button type="button" class="fl-log-chip" ng-class="{'fl-log-chip--on': logGhostVisible}"
+                    onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'toggleLogGhost')">
+                    {{ logGhostVisible ? 'Visible' : 'Hidden' }}
+                  </button>
+                  <button type="button" class="fl-log-chip fl-log-chip--danger"
+                    onpointerdown="return window._fourlinkCadPointer && window._fourlinkCadPointer(event, 'clearLogGhost')">
+                    Clear
+                  </button>
                 </div>
               </div>
               <div class="fl-plot-card">
