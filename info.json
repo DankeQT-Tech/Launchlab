@@ -3,5 +3,6 @@
   "author": "DankeQT",
   "version": "2.0",
   "description": "LaunchLab — drag launch optimizer by DankeQT",
-  "type": "lua"
+  "type": "lua",
+  "license": "CC BY-NC 4.0"
 }
