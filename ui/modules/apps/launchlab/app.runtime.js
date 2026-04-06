@@ -4004,8 +4004,10 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           setLayer('construction', 'cog-guide');
           line(d.cg0.y, 0, d.cg0.y, d.cg0.z, 'rgba(180,186,200,0.08)', 0.8, [3, 6]);
           setLayer('overlay', 'markers');
-          dot(d.cg0.y, d.cg0.z, 7, null, 'rgba(180,186,200,0.20)', 1.2);
-          dot(d.cg0.y, d.cg0.z, 2.5, 'rgba(220,224,234,0.70)', null);
+          var _cgRingCol = d.autoCogOk ? 'rgba(180,186,200,0.20)' : 'rgba(220,60,60,0.55)';
+          var _cgDotCol  = d.autoCogOk ? 'rgba(220,224,234,0.70)' : 'rgba(255,80,80,0.90)';
+          dot(d.cg0.y, d.cg0.z, 7, null, _cgRingCol, 1.2);
+          dot(d.cg0.y, d.cg0.z, 2.5, _cgDotCol, null);
           var cgPx = sc(d.cg0.y, d.cg0.z);
           linePx({ x: cgPx.x - 12, y: cgPx.y }, { x: cgPx.x - 9, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
           linePx({ x: cgPx.x + 9, y: cgPx.y }, { x: cgPx.x + 12, y: cgPx.y }, 'rgba(180,186,200,0.18)', 0.8);
