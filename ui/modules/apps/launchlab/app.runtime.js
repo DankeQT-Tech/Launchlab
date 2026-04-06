@@ -2634,7 +2634,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-link-shadow', 3, '#000000', 0.34, '-25%', '-25%', '150%', '150%'));
         scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-wheel-glow', 7, '#E1E7F0', 0.10, '-160%', '-160%', '320%', '320%'));
         scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-ic-glow', 6, '#FF9843', 0.30, '-200%', '-200%', '400%', '400%'));
-        scene.defs.appendChild(_svgMakeDropShadowFilter(uid + '-hud-glow', 4, '#FF9843', 0.28, '-120%', '-120%', '240%', '240%'));
         scene.staticDefCount = scene.defs.children.length;
 
         scene.layerNames.forEach(function(layerName) {
@@ -3979,19 +3978,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           setLayer('labels', 'markers');
           textPx(cgPx.x + 10, cgPx.y - 12, 'CoG', 'rgba(180,186,200,0.45)', 8.5, 400, 'start');
         }
-
-        setLayer('hud', 'panel');
-        var hudW = 148, hudH = 56;
-        var hudX = W - hudW - 12, hudY = H - hudH - 12;
-        rectPx(hudX, hudY, hudW, hudH, 6, _cssVar('--canvas-hud', 'rgba(30,30,30,0.90)'), 'rgba(255,255,255,0.06)', 1);
-        linePx({ x: hudX + 12, y: hudY }, { x: hudX + hudW - 12, y: hudY }, 'rgba(255,152,67,0.12)', 1);
-        if ($scope.hasNum(d.antiSquatPct)) {
-          textPx(hudX + hudW - 10, hudY + 28, $scope.fmt0(d.antiSquatPct) + '%', '#FF9843', 22, 700, 'end', 'filter="url(#' + uid + '-hud-glow)"');
-        } else {
-          textPx(hudX + hudW - 10, hudY + 28, '\u2014', 'rgba(180,186,200,0.20)', 22, 700, 'end');
-        }
-        textPx(hudX + hudW - 10, hudY + 40, 'ANTI-SQUAT', 'rgba(180,186,200,0.40)', 7.5, 400, 'end');
-        textPx(hudX + hudW - 10, hudY + 52, 'IC · ' + $scope.fmtLen(d.icLengthIn), 'rgba(180,186,200,0.40)', 7.5, 400, 'end');
 
         _endGeoSvgFrame(scene);
       }
