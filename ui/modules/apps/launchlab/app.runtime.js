@@ -592,8 +592,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             } else {
               groups.push({ heading: 'Timing', vars: sorted, _skipAlpha: true });
             }
-          } else if (catU.indexOf('LAUNCHLAB') !== -1 || catU.indexOf('LAUNCHLAB_LEGACY') !== -1) {
-            // 4-link categories (e.g. Meo's 4-Link): split into Axle Mounts / Frame Mounts / Arm Length
+          } else if (catU.indexOf('LAUNCHLAB') !== -1 || catU.indexOf('LAUNCHLAB_LEGACY') !== -1 || /4[-. ]?LINK/i.test(catU)) {
+            // 4-link categories (e.g. Meo's 4-Link, Launchlab): split into Axle Mounts / Frame Mounts / Arm Length
             var _upper1st = function(a, b) {
               var au = /upper/i.test(a.displayName), bu = /upper/i.test(b.displayName);
               return au === bu ? 0 : au ? -1 : 1;
@@ -2002,8 +2002,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.openDropdown = null;
 
       // ─────────────────────────────────────────────
-      var _shifterHasLoaded = false;
-
       $scope.shifter = {
         enabled: false,
         transmissionType: 'th400',
@@ -2045,6 +2043,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           'minShiftIntervalMs=' + (+s.minShiftIntervalMs) +
           '}) end'
         );
+        _saveVehicleConfig();
         _lsSave();
       };
 
@@ -2080,19 +2079,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (d.transmissionType === 'powerglide' || d.transmissionType === 'th400') {
             $scope.shifter.transmissionType = d.transmissionType;
           }
-          // Sync config RPM/throttle values on first load only
-          if (d.config && !_shifterHasLoaded) {
-            _shifterHasLoaded = true;
-            var c = d.config;
-            if (c.enabled !== undefined)            $scope.shifter.enabled = !!c.enabled;
-            if (c.shift12RPM !== undefined)         $scope.shifter.shift12RPM = c.shift12RPM;
-            if (c.shift23RPM !== undefined)         $scope.shifter.shift23RPM = c.shift23RPM;
-            if (c.shift34RPM !== undefined)         $scope.shifter.shift34RPM = c.shift34RPM;
-            if (c.shift45RPM !== undefined)         $scope.shifter.shift45RPM = c.shift45RPM;
-            if (c.shift56RPM !== undefined)         $scope.shifter.shift56RPM = c.shift56RPM;
-            if (c.minThrottlePct !== undefined)     $scope.shifter.minThrottlePct = c.minThrottlePct;
-            if (c.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = c.minShiftIntervalMs;
-            _initShifterFills();
+          // When vehicle extension freshly loads, push UI's current config back so
+          // GE defaults never overwrite the user's saved settings. The UI's
+          // localStorage is the sole source of truth for RPM/throttle values.
+          if (d.reason === 'loaded') {
+            _applyShifterConfig();
           }
         });
       });

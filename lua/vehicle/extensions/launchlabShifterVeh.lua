@@ -570,10 +570,26 @@ local function resetState()
   shiftRearmBlocked = false
 end
 
+local function _disableConflictingShifters()
+  -- If Airshifter's own controller/extension are also loaded, disable them so they
+  -- don't shift at their jbeam-default RPM values independently of this extension.
+  if controller and type(controller.getController) == "function" then
+    local das = nil
+    local ok, result = pcall(controller.getController, "dragAutoShifter")
+    if ok then das = result end
+    if das and type(das.setEnabled) == "function" then
+      pcall(das.setEnabled, false)
+    end
+  end
+  if extensions and extensions.dragAutoShifterRuntime and type(extensions.dragAutoShifterRuntime.setEnabled) == "function" then
+    pcall(extensions.dragAutoShifterRuntime.setEnabled, false)
+  end
+end
+
 local function setConfig(newCfg)
   newCfg = newCfg or {}
   cfg.enabled = boolOr(newCfg.enabled, cfg.enabled ~= false)
-  cfg.transmissionType = tostring(cfg.transmissionType or "th400"):lower()
+  cfg.transmissionType = tostring(newCfg.transmissionType or cfg.transmissionType or "th400"):lower()
   if cfg.transmissionType ~= "powerglide" then cfg.transmissionType = "th400" end
   cfg.gearboxName = "auto"
   cfg.shift12RPM = numOr(newCfg.shift12RPM, cfg.shift12RPM or 7600)
@@ -583,6 +599,7 @@ local function setConfig(newCfg)
   cfg.shift56RPM = numOr(newCfg.shift56RPM, cfg.shift56RPM or 7100)
   cfg.minThrottlePct = clamp(numOr(newCfg.minThrottlePct, cfg.minThrottlePct or 88), 0, 100)
   cfg.minShiftIntervalMs = math.max(0, numOr(newCfg.minShiftIntervalMs, cfg.minShiftIntervalMs or 180))
+  if cfg.enabled then _disableConflictingShifters() end
   gearboxRetryTimer = 0
   gearboxRetryCount = 0
   refreshGearbox()
@@ -660,7 +677,11 @@ local function updateGFX(dt)
       pendingShiftFromGear = nil
       pendingTargetGear = nil
       lastShiftSuccess = false
-      lastShiftReason = "shift_requested_no_change"
+      lastShiftReason = "shift_timeout"
+      -- Gear didn't confirm within the window; reset full cooldown so we don't
+      -- immediately re-fire a second shift while the transmission is still processing.
+      shiftRearmBlocked = true
+      shiftCooldownTimer = POST_SHIFT_SETTLE_SEC
     end
   end
 
@@ -687,7 +708,10 @@ local function updateGFX(dt)
     local requested = requestShiftUp()
     if requested then
       shiftCooldownTimer = math.max(cfg.minShiftIntervalMs / 1000, POST_SHIFT_SETTLE_SEC)
-      pendingShiftTimer = math.max(0.35, cfg.minShiftIntervalMs / 1000)
+      -- Pending window must outlast the cooldown so "shift_pending" stays active
+      -- until the cooldown expires. Prevents a second shift firing if the transmission
+      -- is slow to report the gear change (the race condition that caused 1→3 shifts).
+      pendingShiftTimer = shiftCooldownTimer + 0.2
       pendingShiftFromGear = beforeGear
       pendingTargetGear = beforeGear + 1
       lastShiftSuccess = false
@@ -722,6 +746,7 @@ local function setEnabled(value)
 end
 
 local function onExtensionLoaded()
+  _disableConflictingShifters()
   refreshGearbox()
   sendState("loaded")
 end
