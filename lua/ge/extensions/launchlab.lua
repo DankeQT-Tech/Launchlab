@@ -37,7 +37,8 @@ local _tuningVarsDirty   = true  -- set true whenever vars may have changed; rea
 local _lastVarsFingerprint = nil  -- detect parts changes: fingerprint of tuning var names
 local _lastKnownVehicleId = nil  -- detect vehicle switches without a respawn
 local _vehicleKey         = nil  -- stable cross-session key: mainPartName_configName
-local _lastTCConfig      = nil   -- last TC config JSON; saved to disk, re-sent after respawn
+local _lastTCConfig        = nil   -- last TC config JSON; saved to disk, re-sent after respawn
+local _lastConverterConfig = nil   -- last converter config JSON; re-sent after respawn
 local forceRefresh       = false
 local injectLastWallT    = 0
 local geTickLastWallT    = 0
@@ -854,10 +855,23 @@ end
 
 -- ─── Packet handlers (broadcast from launchlabCollector via extensions.hook) ──
 -- TC state forwarded from vehicle extension → UI
-local lastTCState = nil
+local lastTCState        = nil
+local lastConverterState = nil  -- {hasConverter=bool, reason=string}
+local lastConverterLive  = nil  -- live telemetry from launchlabConverterVeh
+local lastEcuState       = nil  -- {hasEngine, origMaxRPM, origMaxTorqueNm, idleRPM, ...}
 function M.onLaunchlabTCState(data)
   if type(data) ~= "table" then return end
   lastTCState = data
+end
+
+function M.onLaunchlabConverterState(data)
+  if type(data) ~= "table" then return end
+  lastConverterState = data
+end
+
+function M.onLaunchlabConverterLive(data)
+  if type(data) ~= "table" then return end
+  lastConverterLive = data
 end
 
 function M.onLaunchlabDataCollected(data)
@@ -883,6 +897,11 @@ function M.onLaunchlabDataCollected(data)
     _vehicleKey          = _buildVehicleKey()
     _tuningVarsDirty     = true
     _lastVarsFingerprint = nil
+    -- Clear stale converter/ECU state so the new vehicle doesn't briefly
+    -- inherit stale data from the previous vehicle.
+    lastConverterState   = nil
+    lastConverterLive    = nil
+    lastEcuState         = nil
   elseif lastBeamDetect == nil then
     requestSuspensionBeamDetect(false)
   end
@@ -933,9 +952,10 @@ function M.onLaunchlabBarBeamDetect() end  -- handled by the collector side
 
 -- ─── Main loop ───────────────────────────────────────────────────────────────
 -- TC config is re-sent after veh:respawn() in applyTuningVars
-local _respawnTCResendTimer  = nil
-local _lastEcuConfig         = nil  -- last ECU JSON, re-sent after respawn
-local _respawnEcuResendTimer = nil
+local _respawnTCResendTimer        = nil
+local _lastEcuConfig               = nil  -- last ECU JSON, re-sent after respawn
+local _respawnEcuResendTimer       = nil
+local _respawnConverterResendTimer = nil
 
 function M.onResetGameplay(playerID)
   if logState.stopOnMissionRestart then
@@ -1001,6 +1021,30 @@ function M.onUpdate(dt)
     end
   end
 
+  -- Re-send converter config after respawn
+  if _respawnConverterResendTimer then
+    _respawnConverterResendTimer = _respawnConverterResendTimer - (dt or 0)
+    if _respawnConverterResendTimer <= 0 then
+      _respawnConverterResendTimer = nil
+      if _lastConverterConfig then
+        local veh = be and be:getPlayerVehicle(0)
+        if veh then
+          veh:queueLuaCommand([[
+            if extensions and extensions.load then
+              if not extensions.launchlabConverterVeh then
+                pcall(function() extensions.load("launchlabConverterVeh") end)
+              end
+            end
+          ]])
+          be:queueObjectLua(veh:getID(), string.format(
+            'if extensions and extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.setConfig then extensions.launchlabConverterVeh.setConfig(%q) end',
+            _lastConverterConfig
+          ))
+        end
+      end
+    end
+  end
+
   -- guihooks bridge: always in its own pcall, isolated from logic errors above
   _uiSendTimer = _uiSendTimer + (dt or 0)
   if _uiSendTimer >= _uiSendInterval then
@@ -1038,6 +1082,18 @@ function M.onUpdate(dt)
       payload.vehicleKey = _vehicleKey          -- stable cross-session key (nil until first packet)
       payload.tuningVars = lastTuningVars  -- always present if vehicle has vars
       payload.tc = lastTCState            -- traction control live state
+      -- Torque converter: static state + live telemetry merged into one table
+      local cvp = { hasConverter = lastConverterState and lastConverterState.hasConverter }
+      if cvp.hasConverter and lastConverterLive then
+        cvp.inputRPM    = lastConverterLive.inputRPM
+        cvp.outputRPM   = lastConverterLive.outputRPM
+        cvp.speedRatio  = lastConverterLive.speedRatio
+        cvp.slipRPM     = lastConverterLive.slipRPM
+        cvp.lockupRatio = lastConverterLive.lockupRatio
+        cvp.efficiency  = lastConverterLive.efficiency
+      end
+      payload.converter = cvp
+      payload.ecu = lastEcuState  -- ECU engine state (may be nil until extension loads)
       local p = _presetsPayload()
       if p then payload.presets = p end  -- only sent when dirty (after reload/save)
       if _settingsDirty then
@@ -1064,6 +1120,7 @@ function M.refresh()
   -- Re-send TC config to vehicle (may have been lost during GE reload)
   if _lastTCConfig then _respawnTCResendTimer = 0.3 end
   if _lastEcuConfig then _respawnEcuResendTimer = 0.3 end
+  if _lastConverterConfig then _respawnConverterResendTimer = 0.5 end
   forceRefresh = true
   triggerLogUpdate()
 end
@@ -1127,6 +1184,7 @@ function M.applyTuningVars(varsJson)
   _tuningVarsDirty = true
   _respawnTCResendTimer  = 0.5  -- vehicle Lua has time to initialize before config is sent
   if _lastEcuConfig then _respawnEcuResendTimer = 0.5 end
+  if _lastConverterConfig then _respawnConverterResendTimer = 0.7 end
 end
 
 -- Send traction control config to vehicle extension
@@ -1141,6 +1199,48 @@ function M.setTractionConfig(jsonStr)
     'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setTractionConfig then extensions.launchlabCollector.setTractionConfig(%q) end',
     jsonStr
   ))
+end
+
+-- ─── Converter bridge ─────────────────────────────────────────────────────────
+local function _ensureConverterLoaded(veh)
+  veh:queueLuaCommand([[
+    if extensions and extensions.load then
+      if not extensions.launchlabConverterVeh then
+        pcall(function() extensions.load("launchlabConverterVeh") end)
+      end
+      -- Always ask the extension to (re-)send its state, whether just loaded or already loaded.
+      -- This is needed when requestConverterState() is called on an already-loaded extension.
+      if extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.notifyState then
+        extensions.launchlabConverterVeh.notifyState("requested")
+      end
+    end
+  ]])
+end
+
+-- Send torque converter override config to the vehicle extension.
+-- jsonStr: JSON with overrideEnabled, stallTorqueRatio, couplingAVRatio,
+--          converterStiffness, converterDiameter, fluidDensity,
+--          lockupClutchTorque, lockupClutchDampRatio
+function M.setConverterConfig(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  _lastConverterConfig = jsonStr
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  _ensureConverterLoaded(veh)
+  be:queueObjectLua(veh:getID(), string.format(
+    'if extensions and extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.setConfig then extensions.launchlabConverterVeh.setConfig(%q) end',
+    jsonStr
+  ))
+end
+
+-- Load the converter vehicle extension and ask it to report its state back.
+-- Called by the UI on tab open and on vehicle change.
+function M.requestConverterState()
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  lastConverterState   = nil  -- clear stale state from previous vehicle
+  lastConverterLive    = nil
+  _ensureConverterLoaded(veh)
 end
 
 function M.reloadApp()
@@ -1236,18 +1336,24 @@ end
 -- ─── ECU Timing Controller bridge ────────────────────────────────────────────
 
 -- Ensure ecuController vehicle extension is loaded on the player vehicle.
+-- Always calls notifyState so we get fresh state whether just loaded or already present.
 local function _ensureEcuLoaded(veh)
   veh:queueLuaCommand([[
     if extensions and extensions.load then
       if not extensions.launchlabEcu then
         pcall(function() extensions.load("launchlabEcu") end)
       end
+      if extensions.launchlabEcu and extensions.launchlabEcu.notifyState then
+        extensions.launchlabEcu.notifyState("requested")
+      end
     end
   ]])
 end
 
--- Receive onLaunchlabEcuState from vehicle extension and forward to UI.
+-- Receive onLaunchlabEcuState from vehicle extension, cache it, and forward to UI.
 function M.onLaunchlabEcuState(data)
+  if type(data) ~= "table" then return end
+  lastEcuState = data
   if guihooks then
     guihooks.trigger("onLaunchlabEcuState", data)
   end
@@ -1277,18 +1383,12 @@ function M.resetEcuTiming()
   )
 end
 
--- Load ecuController on current vehicle (called by UI on startup to get initial state).
+-- Load ecuController on current vehicle (called by UI on startup / tab open).
 function M.requestEcuState()
   local veh = be and be:getPlayerVehicle(0)
   if not veh then return end
-  _ensureEcuLoaded(veh)
-  -- After a short delay the extension is loaded and will have sent its state via resetTiming / applyTimingTable.
-  -- For a clean initial state report, trigger a no-op applyTimingTable that just reports back.
-  be:queueObjectLua(veh:getID(),
-    'if extensions and extensions.launchlabEcu then' ..
-    ' if not extensions.launchlabEcu._initialized then extensions.launchlabEcu._initialized = true end ' ..
-    ' if extensions.launchlabEcu.resetTiming then extensions.launchlabEcu.resetTiming() end end'
-  )
+  lastEcuState = nil  -- clear stale state so JS waits for fresh reply
+  _ensureEcuLoaded(veh)  -- always calls notifyState after load
 end
 
 return M

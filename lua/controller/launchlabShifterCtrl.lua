@@ -56,6 +56,13 @@ local function getGearIndex()
   return 0
 end
 
+local function getSpeedKMH()
+  local e = electrics and electrics.values or nil
+  if not e then return 0 end
+  local speed = numOr(e.wheelspeed, numOr(e.airspeed, 0))
+  return speed * 3.6
+end
+
 local function getTransbrakeActive()
   local e = electrics and electrics.values or nil
   if not e then return false end
@@ -180,6 +187,7 @@ local function updateGFX(dt)
   if not armed then return end
   if throttlePct < cfg.minThrottlePct then return end
   if launchLockoutTimer > 0 or shiftCooldownTimer > 0 then return end
+  if getSpeedKMH() < 20 then return end
 
   local rpm = getEngineRPM()
   local gearIndex = getGearIndex()

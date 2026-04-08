@@ -216,7 +216,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         if (!_activeVehicleKey) return;
         try {
           var store = _readVehicleStore();
-          var t = $scope.tc, s = $scope.shifter;
+          var t = $scope.tc, s = $scope.shifter, c = $scope.converter, e = $scope.ecu;
           store[_activeVehicleKey] = {
             tc: {
               atcEnabled: t.atcEnabled, atcTargetSlip: t.atcTargetSlip, atcAggression: t.atcAggression,
@@ -230,6 +230,16 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
               enabled: s.enabled, shift12RPM: s.shift12RPM, shift23RPM: s.shift23RPM,
               shift34RPM: s.shift34RPM, shift45RPM: s.shift45RPM, shift56RPM: s.shift56RPM,
               minThrottlePct: s.minThrottlePct, minShiftIntervalMs: s.minShiftIntervalMs
+            },
+            converter: {
+              overrideEnabled: c.overrideEnabled, diameterIn: c.diameterIn,
+              stallTorqueRatio: c.stallTorqueRatio, couplingAVRatio: c.couplingAVRatio,
+              converterStiffness: c.converterStiffness, fluidType: c.fluidType,
+              lockupClutchTorque: c.lockupClutchTorque, lockupClutchDampRatio: c.lockupClutchDampRatio
+            },
+            ecu: {
+              overrideEnabled: e.overrideEnabled,
+              revLimiterRPM: e.revLimiterRPM
             }
           };
           localStorage.setItem(_LS_VEH_KEY, JSON.stringify(store));
@@ -267,6 +277,22 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (sh.shift56RPM         !== undefined) $scope.shifter.shift56RPM         = +sh.shift56RPM;
           if (sh.minThrottlePct     !== undefined) $scope.shifter.minThrottlePct     = +sh.minThrottlePct;
           if (sh.minShiftIntervalMs !== undefined) $scope.shifter.minShiftIntervalMs = +sh.minShiftIntervalMs;
+        }
+        if (v.converter) {
+          var cv = v.converter;
+          if (cv.overrideEnabled       !== undefined) $scope.converter.overrideEnabled       = !!cv.overrideEnabled;
+          if (cv.diameterIn            !== undefined) $scope.converter.diameterIn            = +cv.diameterIn;
+          if (cv.stallTorqueRatio      !== undefined) $scope.converter.stallTorqueRatio      = +cv.stallTorqueRatio;
+          if (cv.couplingAVRatio       !== undefined) $scope.converter.couplingAVRatio       = +cv.couplingAVRatio;
+          if (cv.converterStiffness    !== undefined) $scope.converter.converterStiffness    = +cv.converterStiffness;
+          if (cv.fluidType             !== undefined) $scope.converter.fluidType             = cv.fluidType;
+          if (cv.lockupClutchTorque    !== undefined) $scope.converter.lockupClutchTorque    = +cv.lockupClutchTorque;
+          if (cv.lockupClutchDampRatio !== undefined) $scope.converter.lockupClutchDampRatio = +cv.lockupClutchDampRatio;
+        }
+        if (v.ecu) {
+          var ec = v.ecu;
+          if (ec.overrideEnabled !== undefined) $scope.ecu.overrideEnabled = !!ec.overrideEnabled;
+          if (ec.revLimiterRPM  !== undefined) $scope.ecu.revLimiterRPM  = +ec.revLimiterRPM;
         }
       }
 
@@ -1788,6 +1814,24 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             _loadVehicleConfig(_activeVehicleKey);
             _sendTCConfig();
             _applyShifterConfig();
+            // Reset converter so hasConverter shows null until new vehicle responds
+            $scope.converter.hasConverter = null;
+            $scope.converter.slipRPM     = 0;
+            $scope.converter.speedRatio  = 0;
+            $scope.converter.lockupRatio = 0;
+            $scope.converter.efficiency  = 0;
+            $scope.converter.presetInfo  = null;
+            $scope.converter.presetKey   = '';
+            $scope.converter.presetLabel = '';
+            bngApi.engineLua('extensions.launchlab.requestConverterState()');
+            if ($scope.converter.overrideEnabled) { _applyConverterConfig(); }
+            // Reset ECU so hasEngine shows null until new vehicle responds
+            $scope.ecu.hasEngine        = null;
+            $scope.ecu.origMaxRPM       = 0;
+            $scope.ecu.origMaxTorqueNm  = 0;
+            $scope.ecu.idleRPM          = 0;
+            bngApi.engineLua('extensions.launchlab.requestEcuState()');
+            if ($scope.ecu.overrideEnabled) { _applyEcuConfig(); }
             // Clear tuning state so the new vehicle's vars are built fresh
             $scope.tuneGroups    = [];
             _tuneOriginals       = {};
@@ -1835,6 +1879,26 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             $scope.tc.cutTarget  = t.cutTarget != null ? t.cutTarget : 0;
             $scope.tc.ticks      = t.ticks || 0;
             $scope.tc.err        = t.err || null;
+          }
+          // Converter live state piggybacked on the main packet
+          if (d.converter) {
+            var cv = d.converter;
+            $scope.converter.hasConverter = cv.hasConverter !== undefined ? cv.hasConverter : $scope.converter.hasConverter;
+            if (cv.inputRPM    !== undefined) $scope.converter.inputRPM    = cv.inputRPM    || 0;
+            if (cv.outputRPM   !== undefined) $scope.converter.outputRPM   = cv.outputRPM   || 0;
+            if (cv.speedRatio  !== undefined) $scope.converter.speedRatio  = cv.speedRatio  || 0;
+            if (cv.slipRPM     !== undefined) $scope.converter.slipRPM     = cv.slipRPM     || 0;
+            if (cv.lockupRatio !== undefined) $scope.converter.lockupRatio = cv.lockupRatio || 0;
+            if (cv.efficiency  !== undefined) $scope.converter.efficiency  = cv.efficiency  || 0;
+          }
+          // ECU live state piggybacked on the main packet
+          if (d.ecu) {
+            var ec = d.ecu;
+            if (ec.hasEngine          !== undefined) $scope.ecu.hasEngine         = ec.hasEngine;
+            if (ec.origMaxRPM         !== undefined) $scope.ecu.origMaxRPM        = ec.origMaxRPM        || 0;
+            if (ec.origMaxTorqueNm    !== undefined) $scope.ecu.origMaxTorqueNm   = ec.origMaxTorqueNm   || 0;
+            if (ec.idleRPM            !== undefined) $scope.ecu.idleRPM           = ec.idleRPM           || 0;
+            if (ec.currentRevLimiterRPM !== undefined) $scope.ecu.currentRevLimiterRPM = ec.currentRevLimiterRPM || 0;
           }
           // Restore persisted settings after Lua reload (sent once via savedSettings)
           if (d.savedSettings) {
@@ -2002,6 +2066,279 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.openDropdown = null;
 
       // ─────────────────────────────────────────────
+      // ECU TUNING
+      // ─────────────────────────────────────────────
+      $scope.ecu = {
+        // Config (bound to UI sliders)
+        overrideEnabled: false,
+        revLimiterRPM:   7500,   // fallback; overwritten when engine state arrives
+        // Live state (from onLaunchlabEcuState / LaunchLabUpdate payload.ecu)
+        hasEngine:              null,   // null=unknown, true/false
+        origMaxRPM:             0,
+        origMaxTorqueNm:        0,
+        idleRPM:                0,
+        currentRevLimiterRPM:   0,
+      };
+
+      var _applyEcuConfig = function() {
+        var e = $scope.ecu;
+        var cfg = {
+          enabled:       !!e.overrideEnabled,
+          revLimiterRPM: +e.revLimiterRPM,
+        };
+        bngApi.engineLua(
+          'extensions.launchlab.applyEcuTiming(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+        _saveVehicleConfig();
+      };
+      $scope.applyEcuConfig = _applyEcuConfig;
+
+      // When ECU state arrives direct via guihook (e.g. on extension load)
+      var unListenEcu = $scope.$on('onLaunchlabEcuState', function(event, d) {
+        if (!d) return;
+        _commitScope(function() {
+          if (d.hasEngine          !== undefined) $scope.ecu.hasEngine              = d.hasEngine;
+          if (d.origMaxRPM         !== undefined) $scope.ecu.origMaxRPM             = d.origMaxRPM        || 0;
+          if (d.origMaxTorqueNm    !== undefined) $scope.ecu.origMaxTorqueNm        = d.origMaxTorqueNm   || 0;
+          if (d.idleRPM            !== undefined) $scope.ecu.idleRPM                = d.idleRPM           || 0;
+          if (d.currentRevLimiterRPM !== undefined) $scope.ecu.currentRevLimiterRPM = d.currentRevLimiterRPM || 0;
+          // Seed the rev limiter slider from stock value on first load
+          if (d.reason === 'loaded' && d.origMaxRPM > 0 && !$scope.ecu.overrideEnabled) {
+            $scope.ecu.revLimiterRPM = d.origMaxRPM;
+          }
+        });
+      });
+
+      // ─────────────────────────────────────────────
+      // TORQUE CONVERTER
+      // ─────────────────────────────────────────────
+      $scope.converter = {
+        // Config (bound to UI sliders/dropdowns)
+        overrideEnabled:       false,
+        diameterIn:            12.0,    // 8–15 inches
+        stallTorqueRatio:      2.0,     // 1.0–3.5
+        couplingAVRatio:       0.85,    // 0.50–0.95
+        converterStiffness:    10,      // 1–30
+        fluidType:             'atf',   // dropdown key
+        lockupClutchTorque:    200,     // Nm 50–3000
+        lockupClutchDampRatio: 0.15,    // 0.05–0.50
+        presetKey:             '',      // currently applied preset key
+        presetLabel:           '',      // display label
+        presetInfo:            null,    // enriched spec object for spec card
+        // Live state (from LaunchLabUpdate payload.converter)
+        hasConverter:   null,           // null=unknown, true/false
+        inputRPM:       0,
+        outputRPM:      0,
+        speedRatio:     0,
+        slipRPM:        0,
+        lockupRatio:    0,
+        efficiency:     0,
+      };
+
+      var _fluidPresets = {
+        'dexron2':   840,  // GM Dexron II — older, thinner stock ATF
+        'dexron6':   848,  // GM Dexron VI — modern full-synthetic, low viscosity
+        'mercon5':   851,  // Ford Mercon V — standard Ford/Mercury ATF
+        'atf':       855,  // Generic ATF (Dexron III equivalent, baseline)
+        'type_f':    862,  // Ford Type-F — higher friction, pre-lockup era
+        'mopar_atf': 858,  // Chrysler ATF+4 — Mopar/ZF applications
+        'maxlife':   853,  // Valvoline MaxLife — universal semi-synthetic
+        'redline_d4':875,  // Red Line D4 ATF — high-performance racing fluid
+      };
+
+      // ─── Real-world converter presets ─────────────────────────────────────────
+      // Specs sourced from manufacturer data (protorque.com, circledspecialties.com,
+      // racingconverters.com/NCRC, summitracing.com/FTI). Torque ratios and coupling
+      // points are derived from published stall RPM ranges, HP ratings, and
+      // stator/diode specs.
+      var _converterPresets = [
+        // ── ProTorque ────────────────────────────────────────────────────────────
+        // Street Muscle: 10"-12", 1200-3500 RPM stall, up to 850HP
+        { key:'pt_street_muscle_low',  brand:'ProTorque',   label:'Street Muscle 10" / 1800',     diameterIn:10.0,  stallTorqueRatio:2.00, couplingAVRatio:0.90, converterStiffness:8.5,  fluidType:'atf',    lockupClutchTorque:450,  lockupClutchDampRatio:0.30 },
+        { key:'pt_street_muscle_mid',  brand:'ProTorque',   label:'Street Muscle 10" / 2800',     diameterIn:10.0,  stallTorqueRatio:2.15, couplingAVRatio:0.88, converterStiffness:11.0, fluidType:'atf',    lockupClutchTorque:600,  lockupClutchDampRatio:0.28 },
+        // Pro Drive: 9.5"-11", 500-850HP, street/strip multi-clutch
+        { key:'pt_pro_drive',          brand:'ProTorque',   label:'Pro Drive 10" / 3200',         diameterIn:10.0,  stallTorqueRatio:2.30, couplingAVRatio:0.85, converterStiffness:14.5, fluidType:'atf',    lockupClutchTorque:900,  lockupClutchDampRatio:0.22 },
+        // Bullet Race: 8"-10", 450-1500HP, 3800-7000 stall — NHRA sportsman/bracket
+        { key:'pt_bullet_race_9',      brand:'ProTorque',   label:'Bullet Race 9" / 4000',        diameterIn:9.0,   stallTorqueRatio:2.55, couplingAVRatio:0.80, converterStiffness:18.0, fluidType:'redline_d4', lockupClutchTorque:1200, lockupClutchDampRatio:0.18 },
+        // X8: 8", 1000-2000HP, NHRA Factory Stock/sportsman (spragless or mech. diode)
+        { key:'pt_x8_8',               brand:'ProTorque',   label:'X8 8" Sportsman / 5000',       diameterIn:8.0,   stallTorqueRatio:2.85, couplingAVRatio:0.74, converterStiffness:22.0, fluidType:'redline_d4', lockupClutchTorque:1800, lockupClutchDampRatio:0.14 },
+        // UX Series (U9): 8", 1200-2000HP, 4500-7000 stall — NHRA Pro classes
+        { key:'pt_ux_8',               brand:'ProTorque',   label:'UX Series 8" / 5500',          diameterIn:8.0,   stallTorqueRatio:3.10, couplingAVRatio:0.68, converterStiffness:26.0, fluidType:'redline_d4', lockupClutchTorque:2500, lockupClutchDampRatio:0.12 },
+        // EV Series: 8", 1200-5500HP, 3800-6500 stall — ProTorque top competition line
+        { key:'pt_ev_8',               brand:'ProTorque',   label:'EV Series 8" Pro Race',        diameterIn:8.0,   stallTorqueRatio:3.40, couplingAVRatio:0.62, converterStiffness:29.0, fluidType:'redline_d4', lockupClutchTorque:3000, lockupClutchDampRatio:0.10 },
+
+        // ── Circle D Specialties ─────────────────────────────────────────────────
+        // HP Series 10" 8HP70: factory-core billet stator, 2800-4000 stall, ≤850whp
+        { key:'cds_hp_8hp70_2800',     brand:'Circle D',    label:'HP 10" 8HP70 / 2800',          diameterIn:10.0,  stallTorqueRatio:2.00, couplingAVRatio:0.89, converterStiffness:9.0,  fluidType:'atf',    lockupClutchTorque:700,  lockupClutchDampRatio:0.28 },
+        { key:'cds_hp_8hp70_3500',     brand:'Circle D',    label:'HP 10" 8HP70 / 3500',          diameterIn:10.0,  stallTorqueRatio:2.25, couplingAVRatio:0.86, converterStiffness:13.0, fluidType:'atf',    lockupClutchTorque:850,  lockupClutchDampRatio:0.24 },
+        { key:'cds_hp_8hp70_4000',     brand:'Circle D',    label:'HP 10" 8HP70 / 4000',          diameterIn:10.0,  stallTorqueRatio:2.45, couplingAVRatio:0.83, converterStiffness:16.0, fluidType:'dexron6', lockupClutchTorque:950,  lockupClutchDampRatio:0.20 },
+        // Pro Series 10" 8HP70/8HP90: billet front cover + lockup piston, ~1200whp
+        { key:'cds_pro_8hp',           brand:'Circle D',    label:'Pro 10" 8HP70/90 / 3200',      diameterIn:10.0,  stallTorqueRatio:2.35, couplingAVRatio:0.84, converterStiffness:17.0, fluidType:'dexron6', lockupClutchTorque:1400, lockupClutchDampRatio:0.18 },
+        // HP Series 11" 545RFE: Dodge Hemi, 5/6-speed NAG1/RFE based
+        { key:'cds_hp_545rfe',         brand:'Circle D',    label:'HP 11" 545RFE / 3000',         diameterIn:11.0,  stallTorqueRatio:2.10, couplingAVRatio:0.87, converterStiffness:11.5, fluidType:'mopar_atf',    lockupClutchTorque:750,  lockupClutchDampRatio:0.26 },
+        // Pro Series 258mm 545RFE: billet cover + flanged hub, performance Hemi
+        { key:'cds_pro_258_545rfe',    brand:'Circle D',    label:'Pro 258mm 545RFE / 3600',      diameterIn:10.16, stallTorqueRatio:2.40, couplingAVRatio:0.82, converterStiffness:16.5, fluidType:'mopar_atf', lockupClutchTorque:1300, lockupClutchDampRatio:0.17 },
+
+        // ── Neal Chance Racing Converters ─────────────────────────────────────────
+        // Street & Strip Lockup: custom stall, 10.5"-ish, street/strip ($1499)
+        { key:'nc_street_strip',       brand:'Neal Chance', label:'Street/Strip Lockup',        diameterIn:10.5,  stallTorqueRatio:2.05, couplingAVRatio:0.89, converterStiffness:9.5,  fluidType:'atf',    lockupClutchTorque:550,  lockupClutchDampRatio:0.28 },
+        // Late Model Race Lockup: 10", race lockup, OEM-core based ($2099)
+        { key:'nc_lm_lockup',          brand:'Neal Chance', label:'Late Model Race Lockup',       diameterIn:10.0,  stallTorqueRatio:2.40, couplingAVRatio:0.84, converterStiffness:16.0, fluidType:'redline_d4', lockupClutchTorque:1200, lockupClutchDampRatio:0.20 },
+        // Welded Race 9" & 9.9": heliarc welded fins, 7 welds per fin, non-lockup
+        { key:'nc_welded_9',           brand:'Neal Chance', label:'Welded Race 9"',               diameterIn:9.0,   stallTorqueRatio:2.60, couplingAVRatio:0.80, converterStiffness:18.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.15 },
+        { key:'nc_welded_9_9',         brand:'Neal Chance', label:'Welded Race 9.9"',             diameterIn:9.9,   stallTorqueRatio:2.45, couplingAVRatio:0.81, converterStiffness:17.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.18 },
+        // Bolt Together 9" & 10.5": world's first bolt-together (1986), removable pump cover
+        { key:'nc_bolt_9',             brand:'Neal Chance', label:'Bolt Together 9"',             diameterIn:9.0,   stallTorqueRatio:2.70, couplingAVRatio:0.77, converterStiffness:21.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.14 },
+        { key:'nc_bolt_10_5',          brand:'Neal Chance', label:'Bolt Together 10.5"',          diameterIn:10.5,  stallTorqueRatio:2.50, couplingAVRatio:0.80, converterStiffness:19.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.16 },
+        // Full Billet Aluminum 8": 12-20 lbs lighter than steel, 5-axis CNC fins, ADRL 3.485
+        { key:'nc_full_billet_8',      brand:'Neal Chance', label:'Full Billet Race 8"',          diameterIn:8.0,   stallTorqueRatio:2.95, couplingAVRatio:0.72, converterStiffness:24.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.12 },
+        // Billet Lockup 8": holds ALL PDRA Turbo + Pro Nitrous records; handles Nitro Blown Hemi
+        { key:'nc_billet_lockup_8',    brand:'Neal Chance', label:'Billet Race Lockup 8"',        diameterIn:8.0,   stallTorqueRatio:3.20, couplingAVRatio:0.65, converterStiffness:28.0, fluidType:'redline_d4', lockupClutchTorque:3000, lockupClutchDampRatio:0.10 },
+
+        // ── FTI Performance ───────────────────────────────────────────────────────
+        // SB Series 12" (700R4 30-spline): furnace brazed, steel body, street/strip
+        { key:'fti_sb2400_12',         brand:'FTI',         label:'SB 12" / 2400 (700R4)',        diameterIn:12.0,  stallTorqueRatio:1.95, couplingAVRatio:0.90, converterStiffness:8.0,  fluidType:'atf',    lockupClutchTorque:450,  lockupClutchDampRatio:0.32 },
+        // SB Series 11" (4L60E): tight-stall street/strip with lockup
+        { key:'fti_sb2800_11',         brand:'FTI',         label:'SB 11" / 2800 (4L60E)',        diameterIn:11.0,  stallTorqueRatio:2.10, couplingAVRatio:0.88, converterStiffness:10.5, fluidType:'atf',    lockupClutchTorque:550,  lockupClutchDampRatio:0.28 },
+        { key:'fti_sb3200_11',         brand:'FTI',         label:'SB 11" / 3200 (4L60E)',        diameterIn:11.0,  stallTorqueRatio:2.25, couplingAVRatio:0.85, converterStiffness:13.5, fluidType:'atf',    lockupClutchTorque:650,  lockupClutchDampRatio:0.25 },
+        // ESR Series 9.5" (TH350/TH400): Extended Street Race, no lockup
+        { key:'fti_esr3200_9_5',       brand:'FTI',         label:'ESR 9.5" / 3200 (TH400)',      diameterIn:9.5,   stallTorqueRatio:2.40, couplingAVRatio:0.82, converterStiffness:16.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.20 },
+        { key:'fti_esr3600_9_5',       brand:'FTI',         label:'ESR 9.5" / 3600 (TH400)',      diameterIn:9.5,   stallTorqueRatio:2.60, couplingAVRatio:0.79, converterStiffness:19.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.18 },
+        { key:'fti_esr4000_9_5',       brand:'FTI',         label:'ESR 9.5" / 3800-4000 (TH400)', diameterIn:9.5,   stallTorqueRatio:2.75, couplingAVRatio:0.76, converterStiffness:21.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.16 },
+        // MR Series 9.5" (TH350/TH400): Motor Race full-race, hard-hitting
+        { key:'fti_mr4000_9_5',        brand:'FTI',         label:'MR Series 9.5" Race',          diameterIn:9.5,   stallTorqueRatio:2.90, couplingAVRatio:0.72, converterStiffness:24.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.13 },
+        // SRL Billet Lockup 9.5" (4L60E/4L80E): billet body with lockup
+        { key:'fti_srl_3200_4l60e',    brand:'FTI',         label:'SRL Billet Lockup 9.5" / 3200',    diameterIn:9.5,   stallTorqueRatio:2.45, couplingAVRatio:0.81, converterStiffness:17.5, fluidType:'redline_d4', lockupClutchTorque:1400, lockupClutchDampRatio:0.18 },
+        // SRL-3 Triple Clutch 9.5" (4L80E / 6L80E): triple-disc lockup, max power
+        { key:'fti_srl3_3600_4l80e',   brand:'FTI',         label:'SRL-3 Triple Lockup 9.5"',  diameterIn:9.5,   stallTorqueRatio:2.65, couplingAVRatio:0.78, converterStiffness:20.0, fluidType:'redline_d4', lockupClutchTorque:2200, lockupClutchDampRatio:0.15 },
+
+        // ── TCI Automotive ───────────────────────────────────────────────────────
+        { key:'tci_street_rod_12',           brand:'TCI',         label:'Street Rod 12" / 1500',           diameterIn:12.0,  stallTorqueRatio:1.90, couplingAVRatio:0.91, converterStiffness:7.5,  fluidType:'atf',    lockupClutchTorque:380,  lockupClutchDampRatio:0.32 },
+        { key:'tci_streetfighter_10',         brand:'TCI',         label:'StreetFighter 10" / 2600',         diameterIn:10.0,  stallTorqueRatio:2.20, couplingAVRatio:0.87, converterStiffness:12.5, fluidType:'atf',    lockupClutchTorque:700,  lockupClutchDampRatio:0.26 },
+        { key:'tci_super_streetfighter_10',   brand:'TCI',         label:'Super StreetFighter 10" / 3400',   diameterIn:10.0,  stallTorqueRatio:2.35, couplingAVRatio:0.84, converterStiffness:15.0, fluidType:'atf',    lockupClutchTorque:1100, lockupClutchDampRatio:0.22 },
+        { key:'tci_drag_race_9',              brand:'TCI',         label:'Drag Race 9" / 4000',              diameterIn:9.0,   stallTorqueRatio:2.65, couplingAVRatio:0.78, converterStiffness:20.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.14 },
+
+        // ── B&M Racing ───────────────────────────────────────────────────────────
+        { key:'bm_holeshot_2000_12',          brand:'B&M Racing',  label:'Holeshot 12" / 2000',              diameterIn:12.0,  stallTorqueRatio:2.05, couplingAVRatio:0.89, converterStiffness:9.0,  fluidType:'atf',    lockupClutchTorque:420,  lockupClutchDampRatio:0.30 },
+        { key:'bm_holeshot_2500_10',          brand:'B&M Racing',  label:'Holeshot 10" / 2500',              diameterIn:10.0,  stallTorqueRatio:2.20, couplingAVRatio:0.86, converterStiffness:12.0, fluidType:'atf',    lockupClutchTorque:600,  lockupClutchDampRatio:0.27 },
+        { key:'bm_tork_master_10',            brand:'B&M Racing',  label:'Tork Master 10" / 3000',           diameterIn:10.0,  stallTorqueRatio:2.55, couplingAVRatio:0.79, converterStiffness:20.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.15 },
+
+        // ── Hughes Performance ───────────────────────────────────────────────────
+        { key:'hp_street_4r70w_10',           brand:'Hughes',      label:'HP 4R70W Street 10" / 2800',          diameterIn:10.0,  stallTorqueRatio:2.25, couplingAVRatio:0.86, converterStiffness:11.5, fluidType:'mercon5',    lockupClutchTorque:700,  lockupClutchDampRatio:0.25 },
+        { key:'hp_billet_race_9',             brand:'Hughes',      label:'HP Billet Race 9" / 4500',            diameterIn:9.0,   stallTorqueRatio:2.80, couplingAVRatio:0.73, converterStiffness:23.0, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.13 },
+
+        // ── PTC Performance Torque Converters ────────────────────────────────────
+        { key:'ptc_billet_street_10',         brand:'PTC',         label:'Billet Street 10" / 2400',         diameterIn:10.0,  stallTorqueRatio:2.18, couplingAVRatio:0.87, converterStiffness:11.0, fluidType:'atf',    lockupClutchTorque:800,  lockupClutchDampRatio:0.26 },
+        { key:'ptc_pro_race_9',               brand:'PTC',         label:'Pro Race 9" / 4000',               diameterIn:9.0,   stallTorqueRatio:2.75, couplingAVRatio:0.74, converterStiffness:22.5, fluidType:'redline_d4', lockupClutchTorque:50,   lockupClutchDampRatio:0.14 },
+        { key:'ptc_triple_disc_9',            brand:'PTC',         label:'Triple Disc 9" / 3600',            diameterIn:9.0,   stallTorqueRatio:2.50, couplingAVRatio:0.79, converterStiffness:18.5, fluidType:'redline_d4', lockupClutchTorque:2000, lockupClutchDampRatio:0.16 },
+      ];
+
+      // ─── Static spec lookup for preset info card ────────────────────────────
+      var _presetInfo = {
+        'pt_street_muscle_low':  { stallRPM: '1800-2200',          stallRPMMax: 2200,  hpRating: 'up to 500 HP',              lockupType: 'Lockup',              application: 'TH350 / TH400 / PG / 4L60E',               category: 'Street'       },
+        'pt_street_muscle_mid':  { stallRPM: '2600-3000',          stallRPMMax: 3000,  hpRating: 'up to 850 HP',              lockupType: 'Lockup',              application: 'TH350 / TH400 / PG / 4L60E',               category: 'Street/Strip' },
+        'pt_pro_drive':          { stallRPM: '3000-3500',          stallRPMMax: 3500,  hpRating: '500-850 HP',                lockupType: 'Multi-disc Lockup',   application: 'TH350/TH400/4L60E/4L80E/6L80E/Ford/Mopar', category: 'Street/Strip' },
+        'pt_bullet_race_9':      { stallRPM: '3800-7000',          stallRPMMax: 5000,  hpRating: '450-1500 HP',               lockupType: 'Mech. Diode',         application: 'TH350 / TH400 / PG / C4 / C6 / 727',       category: 'Race'         },
+        'pt_x8_8':               { stallRPM: 'Custom (up to 6k+)', stallRPMMax: 5500,  hpRating: '1000-2000 HP',              lockupType: 'Spragless / Mech. Diode', application: 'TH350 / TH400 / Powerglide (30-spline)', category: 'Race'         },
+        'pt_ux_8':               { stallRPM: '4500-7000',          stallRPMMax: 6000,  hpRating: '1200-2000 HP',              lockupType: 'Spragless / Mech. Diode', application: 'GM — TH350 / TH400 / PG',               category: 'Race'         },
+        'pt_ev_8':               { stallRPM: '3800-6500',          stallRPMMax: 6000,  hpRating: '1200-5500 HP',              lockupType: 'Mech. Diode',         application: 'GM / Ford / Chrysler',                      category: 'Pro Race'     },
+        'cds_hp_8hp70_2800':     { stallRPM: '2800',               stallRPMMax: 2800,  hpRating: 'up to 850 whp',             lockupType: 'Multi-disc Lockup',   application: 'ZF 8HP70 (BMW / Dodge / Jeep)',             category: 'Street/Strip' },
+        'cds_hp_8hp70_3500':     { stallRPM: '3500',               stallRPMMax: 3500,  hpRating: 'up to 850 whp',             lockupType: 'Multi-disc Lockup',   application: 'ZF 8HP70 (BMW / Dodge / Jeep)',             category: 'Street/Strip' },
+        'cds_hp_8hp70_4000':     { stallRPM: '4000',               stallRPMMax: 4000,  hpRating: 'up to 850 whp',             lockupType: 'Multi-disc Lockup',   application: 'ZF 8HP70 (BMW / Dodge / Jeep)',             category: 'Race'         },
+        'cds_pro_8hp':           { stallRPM: '3200',               stallRPMMax: 3200,  hpRating: 'up to 1200 whp',            lockupType: 'Billet Multi-disc LU', application: 'ZF 8HP70 / 8HP90',                         category: 'Race'         },
+        'cds_hp_545rfe':         { stallRPM: '3000',               stallRPMMax: 3000,  hpRating: 'up to 700 whp',             lockupType: 'Multi-disc Lockup',   application: 'Chrysler 545RFE / 65RFE',                   category: 'Street/Strip' },
+        'cds_pro_258_545rfe':    { stallRPM: '2800-4000',          stallRPMMax: 3800,  hpRating: 'up to 1000 whp',            lockupType: 'Billet Lockup',       application: 'Chrysler 545RFE / 65RFE',                   category: 'Race'         },
+        'nc_street_strip':       { stallRPM: '2500-3500 (custom)', stallRPMMax: 3500,  hpRating: 'up to 800 HP',              lockupType: 'Lockup',              application: 'TH400 / Powerglide',                        category: 'Street/Strip' },
+        'nc_lm_lockup':          { stallRPM: '3000-4500 (custom)', stallRPMMax: 4000,  hpRating: '800-1500 HP',               lockupType: 'Race Lockup',         application: 'Late Model GM / Ford',                      category: 'Race'         },
+        'nc_welded_9':           { stallRPM: '3500-5500 (custom)', stallRPMMax: 5000,  hpRating: 'up to 2000 HP',             lockupType: 'Non-lockup',          application: 'TH350 / TH400 / Powerglide',                category: 'Race'         },
+        'nc_welded_9_9':         { stallRPM: '3000-5000 (custom)', stallRPMMax: 4500,  hpRating: 'up to 1500 HP',             lockupType: 'Non-lockup',          application: 'TH350 / TH400 / Powerglide',                category: 'Race'         },
+        'nc_bolt_9':             { stallRPM: '3500-6000 (custom)', stallRPMMax: 5500,  hpRating: 'up to 2500 HP',             lockupType: 'Non-lockup',          application: 'TH350 / TH400 / Powerglide',                category: 'Race'         },
+        'nc_bolt_10_5':          { stallRPM: '3000-5000 (custom)', stallRPMMax: 4500,  hpRating: 'up to 2000 HP',             lockupType: 'Non-lockup',          application: 'TH400 / Powerglide',                        category: 'Race'         },
+        'nc_full_billet_8':      { stallRPM: '3500-6000+ (custom)',stallRPMMax: 5500,  hpRating: 'up to 3000+ HP',            lockupType: 'Non-lockup',          application: 'TH350/TH400/PG — 8"/9"/10" shells',       category: 'Pro Race'     },
+        'nc_billet_lockup_8':    { stallRPM: '3500-6000+ (custom)',stallRPMMax: 5500,  hpRating: 'Unlimited (Pro N / Turbo)', lockupType: 'Full Billet Lockup',  application: 'TH400 / Ty-Drive / Bruno Drive',           category: 'Pro Race'     },
+        'fti_sb2400_12':         { stallRPM: '2400',               stallRPMMax: 2400,  hpRating: 'up to 500 HP',              lockupType: 'Lockup',              application: '700R4 / 4L60 (30-spline)',                   category: 'Street/Strip' },
+        'fti_sb2800_11':         { stallRPM: '2800',               stallRPMMax: 2800,  hpRating: 'up to 600 HP',              lockupType: 'Lockup',              application: '4L60E / 4L65E',                             category: 'Street/Strip' },
+        'fti_sb3200_11':         { stallRPM: '3200',               stallRPMMax: 3200,  hpRating: 'up to 650 HP',              lockupType: 'Lockup',              application: '4L60E / 4L65E',                             category: 'Street/Strip' },
+        'fti_esr3200_9_5':       { stallRPM: '3200',               stallRPMMax: 3200,  hpRating: 'up to 800 HP',              lockupType: 'Non-lockup',          application: 'TH350 / TH400',                             category: 'Race'         },
+        'fti_esr3600_9_5':       { stallRPM: '3400-3600',          stallRPMMax: 3600,  hpRating: 'up to 900 HP',              lockupType: 'Non-lockup',          application: 'TH350 / TH400',                             category: 'Race'         },
+        'fti_esr4000_9_5':       { stallRPM: '3800-4000',          stallRPMMax: 4000,  hpRating: 'up to 1000 HP',             lockupType: 'Non-lockup',          application: 'TH350 / TH400',                             category: 'Race'         },
+        'fti_mr4000_9_5':        { stallRPM: '4000+',              stallRPMMax: 4200,  hpRating: 'up to 1200 HP',             lockupType: 'Non-lockup',          application: 'TH350 / TH400',                             category: 'Pro Race'     },
+        'fti_srl_3200_4l60e':    { stallRPM: '3200',               stallRPMMax: 3200,  hpRating: 'up to 1200 HP',             lockupType: 'Billet Lockup',       application: '4L60E / 4L80E / 4L85E',                     category: 'Street/Strip' },
+        'fti_srl3_3600_4l80e':   { stallRPM: '2800-3600',          stallRPMMax: 3600,  hpRating: 'up to 1500 HP',             lockupType: 'Triple-disc Lockup',  application: '4L80E / 4L85E / 6L80E',                     category: 'Race'         },
+        // TCI
+        'tci_street_rod_12':           { stallRPM: '1400-1600', stallRPMMax: 1600,  hpRating: 'up to 450 HP',   lockupType: 'Lockup',              application: '700R4 / TH350 / TH400',             category: 'Street'       },
+        'tci_streetfighter_10':         { stallRPM: '2400-2800', stallRPMMax: 2800,  hpRating: 'up to 700 HP',   lockupType: 'Lockup',              application: '4L60E / TH400 / TH350',             category: 'Street/Strip' },
+        'tci_super_streetfighter_10':   { stallRPM: '3200-3600', stallRPMMax: 3600,  hpRating: 'up to 900 HP',   lockupType: 'Multi-disc Lockup',   application: '4L60E / 4L80E / TH400',             category: 'Street/Strip' },
+        'tci_drag_race_9':              { stallRPM: '3500-4500', stallRPMMax: 4500,  hpRating: 'up to 1200 HP',  lockupType: 'Non-lockup',          application: 'TH400 / Powerglide',                category: 'Race'         },
+        // B&M
+        'bm_holeshot_2000_12':          { stallRPM: '2000-2200', stallRPMMax: 2200,  hpRating: 'up to 500 HP',   lockupType: 'Lockup',              application: 'TH350 / TH400 / 700R4',             category: 'Street'       },
+        'bm_holeshot_2500_10':          { stallRPM: '2400-2600', stallRPMMax: 2600,  hpRating: 'up to 600 HP',   lockupType: 'Lockup',              application: '4L60E / TH400',                     category: 'Street/Strip' },
+        'bm_tork_master_10':            { stallRPM: '2800-3200', stallRPMMax: 3200,  hpRating: 'up to 800 HP',   lockupType: 'Non-lockup',          application: 'TH400 / Powerglide',                category: 'Race'         },
+        // Hughes
+        'hp_street_4r70w_10':           { stallRPM: '2600-3000', stallRPMMax: 3000,  hpRating: 'up to 750 HP',   lockupType: 'Multi-disc Lockup',   application: 'Ford 4R70W / AOD / 4R75',           category: 'Street/Strip' },
+        'hp_billet_race_9':             { stallRPM: '4000-5000', stallRPMMax: 5000,  hpRating: 'up to 1500 HP',  lockupType: 'Non-lockup',          application: 'TH400 / Powerglide',                category: 'Race'         },
+        // PTC
+        'ptc_billet_street_10':         { stallRPM: '2200-2600', stallRPMMax: 2600,  hpRating: 'up to 800 HP',   lockupType: 'Billet Lockup',       application: '4L60E / 4L80E',                     category: 'Street/Strip' },
+        'ptc_pro_race_9':               { stallRPM: '3600-4200', stallRPMMax: 4200,  hpRating: 'up to 1500 HP',  lockupType: 'Non-lockup',          application: 'TH350 / TH400 / Powerglide',        category: 'Race'         },
+        'ptc_triple_disc_9':            { stallRPM: '3200-3800', stallRPMMax: 3800,  hpRating: 'up to 1800 HP',  lockupType: 'Triple-disc Lockup',  application: '4L80E / 4L85E',                     category: 'Race'         },
+      };
+
+      var _applyConverterConfig = function() {
+        var c = $scope.converter;
+        var density = _fluidPresets[c.fluidType] || _fluidPresets['atf'];
+        var diamM   = c.diameterIn * 0.0254;
+        var cfg = {
+          overrideEnabled:       !!c.overrideEnabled,
+          stallTorqueRatio:      +c.stallTorqueRatio,
+          couplingAVRatio:       +c.couplingAVRatio,
+          converterStiffness:    +c.converterStiffness,
+          converterDiameter:     diamM,
+          fluidDensity:          density,
+          lockupClutchTorque:    +c.lockupClutchTorque,
+          lockupClutchDampRatio: +c.lockupClutchDampRatio,
+        };
+        bngApi.engineLua(
+          'extensions.launchlab.setConverterConfig(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+        _saveVehicleConfig();
+      };
+      $scope.applyConverterConfig = _applyConverterConfig;
+
+      $scope.applyConverterPreset = function(key) {
+        var p = null;
+        for (var i = 0; i < _converterPresets.length; i++) {
+          if (_converterPresets[i].key === key) { p = _converterPresets[i]; break; }
+        }
+        if (!p) return;
+        var c = $scope.converter;
+        c.diameterIn            = p.diameterIn;
+        c.stallTorqueRatio      = p.stallTorqueRatio;
+        c.couplingAVRatio       = p.couplingAVRatio;
+        c.converterStiffness    = p.converterStiffness;
+        c.fluidType             = p.fluidType;
+        c.lockupClutchTorque    = p.lockupClutchTorque;
+        c.lockupClutchDampRatio = p.lockupClutchDampRatio;
+        c.presetKey             = p.key;
+        c.presetLabel           = p.brand + ' — ' + p.label;
+        c.overrideEnabled       = true;
+        var info = _presetInfo[key] || {};
+        c.presetInfo = {
+          brand:        p.brand,
+          label:        p.label,
+          diameterIn:   p.diameterIn,
+          stallRPM:     info.stallRPM     || '—',
+          stallRPMMax:  info.stallRPMMax  || 0,
+          hpRating:     info.hpRating     || '—',
+          lockupType:   info.lockupType   || '—',
+          application:  info.application  || '—',
+          category:     info.category     || '—',
+        };
+        _applyConverterConfig();
+      };
+
+      // ─────────────────────────────────────────────
       $scope.shifter = {
         enabled: false,
         transmissionType: 'th400',
@@ -2091,6 +2428,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       // Load manager and refresh fills when tuning tab opens
       $scope.$watch('tab', function(newTab) {
         if (newTab === 'tuning') { _pushShifterManager(); _initShifterFills(); }
+        if (newTab === 'converter') { bngApi.engineLua('extensions.launchlab.requestConverterState()'); }
+        if (newTab === 'ecu') { bngApi.engineLua('extensions.launchlab.requestEcuState()'); }
       });
       _pushShifterManager();
 

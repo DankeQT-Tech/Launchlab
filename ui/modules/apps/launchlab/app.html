@@ -1445,6 +1445,75 @@ label,
 .fl-tc-kpi-label { font-size:7px; color:var(--text-3); letter-spacing:0.08em; text-transform:uppercase; }
 .fl-tc-kpi-val { font-size:11px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; line-height:1; }
 .fl-tc-kpi-val--hot { color:var(--accent); }
+/* -- Converter nav lockup glow -- */
+.fl-nav-conv-locked .fl-nav-icon,
+.fl-nav-conv-locked .fl-nav-label { color:#3ef08a; text-shadow:0 0 8px rgba(62,240,138,0.65); }
+/* -- Converter live grid -- */
+.fl-conv-status-pill {
+  font-size:7px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase;
+  padding:2px 7px; border-radius:10px; border:1px solid currentColor;
+  transition:color 0.2s, background 0.2s;
+}
+.fl-conv-status-pill--locked { color:#3ef08a; background:rgba(62,240,138,0.08); text-shadow:0 0 5px rgba(62,240,138,0.4); }
+.fl-conv-status-pill--slip   { color:var(--accent); background:rgba(255,152,67,0.08); }
+.fl-conv-status-pill--open   { color:var(--text-3); background:transparent; border-color:var(--border); }
+.fl-conv-slip-row {
+  display:flex; align-items:center; gap:6px;
+  padding:3px 10px 5px; border-bottom:1px solid var(--border);
+  font-size:8px; color:var(--text-2);
+}
+.fl-conv-live {
+  display:grid; grid-template-columns:1fr 1fr 1fr;
+  gap:1px; background:var(--border);
+  border-top:1px solid var(--border);
+}
+.fl-conv-kpi {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px; padding:7px 4px; background:var(--bg);
+}
+/* -- 2-col param grid -- */
+.fl-param-2col {
+  display:grid; grid-template-columns:1fr 1fr;
+}
+.fl-param-2col .fl-tune-row { padding:4px 4px; gap:5px; }
+.fl-param-2col .fl-tune-label { flex:0 0 68px; }
+.fl-param-2col .fl-tune-val  { flex:0 0 36px; }
+.fl-param-2col .fl-tune-unit { flex:0 0 24px; }
+.fl-param-cell--full { grid-column:1/-1; }
+/* -- Converter split layout (params left, presets right) -- */
+.fl-conv-split { display:flex; align-items:flex-start; }
+.fl-conv-split-left { flex:0 0 52%; min-width:0; }
+.fl-conv-split-right { flex:1; min-width:0; }
+.fl-conv-split-left .fl-param-2col { grid-template-columns:1fr; }
+.fl-conv-split-left .fl-tune-row { padding:3px 5px; gap:4px; }
+.fl-conv-split-left .fl-param-2col .fl-tune-label { flex:0 0 58px; }
+.fl-conv-split-left .fl-param-2col .fl-tune-val  { flex:0 0 28px; }
+.fl-conv-split-left .fl-param-2col .fl-tune-unit { flex:0 0 18px; }
+.fl-conv-split-right .fl-conv-preset-row .fl-tune-label { flex:0 0 auto; }
+/* -- Converter preset row / dropdown -- */
+.fl-conv-preset-row { display:flex; align-items:flex-start; gap:6px; padding:5px 8px 6px; }
+.fl-conv-preset-trigger { height:24px !important; font-size:9px !important; }
+.fl-conv-ddg-header {
+  padding:5px 8px 3px; font-size:7px; letter-spacing:0.12em; text-transform:uppercase;
+  color:var(--accent-dim); font-weight:700;
+  border-top:1px solid var(--border); margin-top:2px; pointer-events:none;
+}
+.fl-conv-ddg-header:first-child { border-top:none; margin-top:0; }
+.fl-conv-preset-grid { display:grid; grid-template-columns:1fr 1fr; }
+.fl-conv-preset-grid .fl-conv-ddg-header { grid-column:1/-1; }
+.fl-conv-preset-grid .fl-dropdown-option { font-size:9px; padding:4px 6px; }
+/* -- Converter spec card -- */
+.fl-spec-card { padding:5px 10px 10px; }
+.fl-spec-model { font-size:9px; font-weight:700; color:var(--text); margin-bottom:5px; letter-spacing:0.01em; }
+.fl-spec-grid { display:grid; grid-template-columns:1fr 1fr; gap:2px 10px; font-size:8.5px; line-height:1.85; }
+.fl-spec-key { color:var(--text-3); }
+.fl-spec-val { color:var(--text); font-weight:600; }
+.fl-spec-app { margin-top:5px; font-size:8px; color:var(--text-2); }
+.fl-conv-cat-badge {
+  font-size:7px; padding:1px 5px; border-radius:2px;
+  letter-spacing:0.08em; text-transform:uppercase;
+  background:rgba(255,180,0,0.10); color:#e8a020;
+}
 .fl-tc-wheel {
   font-size:7px; font-weight:700; padding:2px 7px; border-radius:10px;
   border:1px solid currentColor; letter-spacing:0.06em;
@@ -1515,7 +1584,7 @@ label,
     </div>
     <div class="fl-title-block">
       <span class="fl-title">LaunchLab</span>
-      <span class="fl-title-sub">by DankeQT &middot; v 0.3.3</span>
+      <span class="fl-title-sub">by DankeQT &middot; v 0.3.5</span>
     </div>
     <div class="fl-topbar-actions">
       <button type="button" class="fl-minimize-btn" ng-click="minimized=!minimized" title="Minimize"
@@ -1545,6 +1614,17 @@ label,
       <a class="fl-nav-item" ng-class="{active: tab==='tuning'}" ng-click="setTab('tuning')">
         <span class="fl-nav-icon">&#9881;</span>
         <span class="fl-nav-label">Tune</span>
+      </a>
+      <div class="fl-nav-sep"></div>
+      <a class="fl-nav-item" ng-class="{active: tab==='converter', 'fl-nav-conv-locked': converter.overrideEnabled}" ng-click="setTab('converter')"
+         title="Torque Converter">
+        <span class="fl-nav-icon">&#9673;</span>
+        <span class="fl-nav-label">Conv</span>
+      </a>
+      <a class="fl-nav-item" ng-class="{active: tab==='ecu'}" ng-click="setTab('ecu')"
+         title="ECU Tuning">
+        <span class="fl-nav-icon">&#9875;</span>
+        <span class="fl-nav-label">ECU</span>
       </a>
     </aside>
 
@@ -2250,6 +2330,374 @@ label,
             No tuning variables available for this vehicle.
           </div>
         </div>
+
+        <!-- CONVERTER TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='converter'">
+
+          <!-- No torque converter detected -->
+          <div ng-if="converter.hasConverter === false" class="fl-tune-category" style="margin:12px;">
+            <div style="text-align:center;padding:24px 10px;color:var(--text-3);">
+              <div style="font-size:20px;margin-bottom:6px;">&#9675;</div>
+              <div style="font-size:9px;letter-spacing:0.1em;text-transform:uppercase;">No Torque Converter</div>
+              <div style="font-size:8px;margin-top:4px;opacity:0.6;">Drive a vehicle with an automatic transmission</div>
+            </div>
+          </div>
+
+          <!-- Waiting for detection (hasConverter === null) -->
+          <div ng-if="converter.hasConverter === null" class="fl-tune-category" style="margin:12px;">
+            <div style="text-align:center;padding:20px 10px;color:var(--text-3);">
+              <div style="font-size:9px;letter-spacing:0.1em;text-transform:uppercase;opacity:0.5;">Detecting&hellip;</div>
+            </div>
+          </div>
+
+          <!-- Converter controls (shown only when a TC device is present) -->
+          <div ng-if="converter.hasConverter === true">
+
+            <!-- Live Status -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                <span style="flex:1">Converter Status</span>
+                <span class="fl-conv-status-pill"
+                      ng-class="{'fl-conv-status-pill--locked': converter.lockupRatio > 0.8,
+                                 'fl-conv-status-pill--slip':   converter.lockupRatio <= 0.8 && converter.slipRPM > 300,
+                                 'fl-conv-status-pill--open':   converter.lockupRatio <= 0.8 && converter.slipRPM <= 300}">
+                  {{ converter.lockupRatio > 0.8 ? 'LOCKED' : (converter.slipRPM > 300 ? 'SLIPPING' : 'OPEN') }}
+                </span>
+              </div>
+              <div class="fl-conv-slip-row">
+                <span style="color:var(--text-3);">Slip</span>
+                <span ng-class="{'fl-tc-kpi-val--hot': converter.slipRPM > 300}" style="font-variant-numeric:tabular-nums;">{{ converter.slipRPM.toFixed(0) }} RPM</span>
+              </div>
+              <div class="fl-conv-live">
+                <div class="fl-conv-kpi">
+                  <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': converter.lockupRatio > 0.8}">{{ (converter.lockupRatio * 100).toFixed(0) }}%</span>
+                  <span class="fl-tc-kpi-label">Lock-Up</span>
+                </div>
+                <div class="fl-conv-kpi">
+                  <span class="fl-tc-kpi-val">{{ converter.speedRatio.toFixed(2) }}</span>
+                  <span class="fl-tc-kpi-label">Speed Ratio</span>
+                </div>
+                <div class="fl-conv-kpi">
+                  <span class="fl-tc-kpi-val">{{ (converter.efficiency * 100).toFixed(0) }}%</span>
+                  <span class="fl-tc-kpi-label">Efficiency</span>
+                </div>
+                <div class="fl-conv-kpi">
+                  <span class="fl-tc-kpi-val">{{ converter.inputRPM.toFixed(0) }}</span>
+                  <span class="fl-tc-kpi-label">In RPM</span>
+                </div>
+                <div class="fl-conv-kpi">
+                  <span class="fl-tc-kpi-val">{{ converter.outputRPM.toFixed(0) }}</span>
+                  <span class="fl-tc-kpi-label">Out RPM</span>
+                </div>
+                <div class="fl-conv-kpi" ng-if="converter.presetInfo && converter.presetInfo.stallRPMMax > 0">
+                  <span class="fl-tc-kpi-val"
+                        ng-class="{'fl-tc-kpi-val--hot': converter.inputRPM > converter.presetInfo.stallRPMMax * 0.93}">
+                    {{ ((converter.inputRPM / converter.presetInfo.stallRPMMax) * 100 | number:0) }}%
+                  </span>
+                  <span class="fl-tc-kpi-label">Stall Load</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Split: params left / presets right -->
+            <div class="fl-conv-split">
+
+            <div class="fl-conv-split-right">
+            <!-- Converter Presets -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header">Presets</div>
+              <div class="fl-conv-preset-row">
+                <span class="fl-tune-label" data-tip="Load real-world converter specs. Automatically enables override and sets all parameters.">Model</span>
+                <div style="flex:1;min-width:0;">
+                  <div class="fl-dropdown" style="width:100%;">
+                    <div class="fl-dropdown-trigger fl-conv-preset-trigger"
+                         ng-class="{'fl-dropdown-trigger--open': openDropdown==='convPreset'}"
+                         ng-click="openDropdown = openDropdown==='convPreset' ? null : 'convPreset'; $event.stopPropagation()">
+                      {{ converter.presetLabel || 'Select a model...' }}
+                    </div>
+                    <div class="fl-dropdown-menu" ng-show="openDropdown === 'convPreset'" style="max-height:260px;overflow-y:auto;width:100%;min-width:300px;">
+                      <div class="fl-conv-preset-grid">
+
+                      <div class="fl-conv-ddg-header">ProTorque</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_street_muscle_low'}" ng-click="applyConverterPreset('pt_street_muscle_low'); openDropdown=null">Street Muscle 10" / 1800</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_street_muscle_mid'}" ng-click="applyConverterPreset('pt_street_muscle_mid'); openDropdown=null">Street Muscle 10" / 2800</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_pro_drive'}" ng-click="applyConverterPreset('pt_pro_drive'); openDropdown=null">Pro Drive 10" / 3200</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_bullet_race_9'}" ng-click="applyConverterPreset('pt_bullet_race_9'); openDropdown=null">Bullet Race 9" / 4000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_x8_8'}" ng-click="applyConverterPreset('pt_x8_8'); openDropdown=null">X8 8" Sportsman / 5000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_ux_8'}" ng-click="applyConverterPreset('pt_ux_8'); openDropdown=null">UX Series 8" / 5500</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='pt_ev_8'}" ng-click="applyConverterPreset('pt_ev_8'); openDropdown=null">EV Series 8" Pro Race</div>
+
+                      <div class="fl-conv-ddg-header">Circle D Specialties</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_hp_8hp70_2800'}" ng-click="applyConverterPreset('cds_hp_8hp70_2800'); openDropdown=null">HP 10" 8HP70 / 2800</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_hp_8hp70_3500'}" ng-click="applyConverterPreset('cds_hp_8hp70_3500'); openDropdown=null">HP 10" 8HP70 / 3500</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_hp_8hp70_4000'}" ng-click="applyConverterPreset('cds_hp_8hp70_4000'); openDropdown=null">HP 10" 8HP70 / 4000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_pro_8hp'}" ng-click="applyConverterPreset('cds_pro_8hp'); openDropdown=null">Pro 10" 8HP70/90 / 3200</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_hp_545rfe'}" ng-click="applyConverterPreset('cds_hp_545rfe'); openDropdown=null">HP 11" 545RFE / 3000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='cds_pro_258_545rfe'}" ng-click="applyConverterPreset('cds_pro_258_545rfe'); openDropdown=null">Pro 258mm 545RFE / 3600</div>
+
+                      <div class="fl-conv-ddg-header">Neal Chance</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_street_strip'}" ng-click="applyConverterPreset('nc_street_strip'); openDropdown=null">Street/Strip Lockup</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_lm_lockup'}" ng-click="applyConverterPreset('nc_lm_lockup'); openDropdown=null">Late Model Race Lockup</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_welded_9'}" ng-click="applyConverterPreset('nc_welded_9'); openDropdown=null">Welded Race 9"</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_welded_9_9'}" ng-click="applyConverterPreset('nc_welded_9_9'); openDropdown=null">Welded Race 9.9"</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_bolt_9'}" ng-click="applyConverterPreset('nc_bolt_9'); openDropdown=null">Bolt Together 9"</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_bolt_10_5'}" ng-click="applyConverterPreset('nc_bolt_10_5'); openDropdown=null">Bolt Together 10.5"</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_full_billet_8'}" ng-click="applyConverterPreset('nc_full_billet_8'); openDropdown=null">Full Billet Race 8"</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='nc_billet_lockup_8'}" ng-click="applyConverterPreset('nc_billet_lockup_8'); openDropdown=null">Billet Race Lockup 8"</div>
+
+                      <div class="fl-conv-ddg-header">FTI Performance</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_sb2400_12'}" ng-click="applyConverterPreset('fti_sb2400_12'); openDropdown=null">SB 12" / 2400 (700R4)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_sb2800_11'}" ng-click="applyConverterPreset('fti_sb2800_11'); openDropdown=null">SB 11" / 2800 (4L60E)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_sb3200_11'}" ng-click="applyConverterPreset('fti_sb3200_11'); openDropdown=null">SB 11" / 3200 (4L60E)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_esr3200_9_5'}" ng-click="applyConverterPreset('fti_esr3200_9_5'); openDropdown=null">ESR 9.5" / 3200 (TH400)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_esr3600_9_5'}" ng-click="applyConverterPreset('fti_esr3600_9_5'); openDropdown=null">ESR 9.5" / 3600 (TH400)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_esr4000_9_5'}" ng-click="applyConverterPreset('fti_esr4000_9_5'); openDropdown=null">ESR 9.5" / 3800-4000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_mr4000_9_5'}" ng-click="applyConverterPreset('fti_mr4000_9_5'); openDropdown=null">MR Series 9.5" Race</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_srl_3200_4l60e'}" ng-click="applyConverterPreset('fti_srl_3200_4l60e'); openDropdown=null">SRL Billet Lockup 9.5" / 3200</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='fti_srl3_3600_4l80e'}" ng-click="applyConverterPreset('fti_srl3_3600_4l80e'); openDropdown=null">SRL-3 Triple Lockup 9.5"</div>
+
+                      <div class="fl-conv-ddg-header">TCI Automotive</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='tci_street_rod_12'}" ng-click="applyConverterPreset('tci_street_rod_12'); openDropdown=null">Street Rod 12" / 1500</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='tci_streetfighter_10'}" ng-click="applyConverterPreset('tci_streetfighter_10'); openDropdown=null">StreetFighter 10" / 2600</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='tci_super_streetfighter_10'}" ng-click="applyConverterPreset('tci_super_streetfighter_10'); openDropdown=null">Super StreetFighter 10" / 3400</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='tci_drag_race_9'}" ng-click="applyConverterPreset('tci_drag_race_9'); openDropdown=null">Drag Race 9" / 4000</div>
+
+                      <div class="fl-conv-ddg-header">B&amp;M Racing</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='bm_holeshot_2000_12'}" ng-click="applyConverterPreset('bm_holeshot_2000_12'); openDropdown=null">Holeshot 12" / 2000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='bm_holeshot_2500_10'}" ng-click="applyConverterPreset('bm_holeshot_2500_10'); openDropdown=null">Holeshot 10" / 2500</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='bm_tork_master_10'}" ng-click="applyConverterPreset('bm_tork_master_10'); openDropdown=null">Tork Master 10" / 3000</div>
+
+                      <div class="fl-conv-ddg-header">Hughes Performance</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='hp_street_4r70w_10'}" ng-click="applyConverterPreset('hp_street_4r70w_10'); openDropdown=null">HP 4R70W Street 10" / 2800</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='hp_billet_race_9'}" ng-click="applyConverterPreset('hp_billet_race_9'); openDropdown=null">HP Billet Race 9" / 4500</div>
+
+                      <div class="fl-conv-ddg-header">PTC Performance</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='ptc_billet_street_10'}" ng-click="applyConverterPreset('ptc_billet_street_10'); openDropdown=null">Billet Street 10" / 2400</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='ptc_pro_race_9'}" ng-click="applyConverterPreset('ptc_pro_race_9'); openDropdown=null">Pro Race 9" / 4000</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.presetKey==='ptc_triple_disc_9'}" ng-click="applyConverterPreset('ptc_triple_disc_9'); openDropdown=null">Triple Disc 9" / 3600</div>
+
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Selected Preset Spec Card -->
+            <div class="fl-tune-category" ng-if="converter.presetInfo">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:5px;">
+                <span style="flex:1">{{ converter.presetInfo.brand }}</span>
+                <span class="fl-conv-cat-badge">{{ converter.presetInfo.category }}</span>
+              </div>
+              <div class="fl-spec-card">
+                <div class="fl-spec-model">{{ converter.presetInfo.label }}</div>
+                <div class="fl-spec-grid">
+                  <div><span class="fl-spec-key">Diameter </span><span class="fl-spec-val">{{ converter.presetInfo.diameterIn }}" / {{ (converter.presetInfo.diameterIn * 25.4 | number:0) }}mm</span></div>
+                  <div><span class="fl-spec-key">Stall </span><span class="fl-spec-val">{{ converter.presetInfo.stallRPM }} RPM</span></div>
+                  <div><span class="fl-spec-key">HP Rating </span><span class="fl-spec-val">{{ converter.presetInfo.hpRating }}</span></div>
+                  <div><span class="fl-spec-key">Lock-Up </span><span class="fl-spec-val">{{ converter.presetInfo.lockupType }}</span></div>
+                </div>
+                <div class="fl-spec-app"><span class="fl-spec-key">Application </span>{{ converter.presetInfo.application }}</div>
+              </div>
+            </div>
+            </div><!-- /fl-conv-split-right -->
+
+            <div class="fl-conv-split-left">
+            <!-- Parameters -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                <span style="flex:1">Parameters</span>
+                <button class="fl-btn" style="height:16px;font-size:8px;padding:0 8px;"
+                        ng-class="{'fl-btn--accent': converter.overrideEnabled}"
+                        ng-click="converter.overrideEnabled=!converter.overrideEnabled; applyConverterConfig()">
+                  {{ converter.overrideEnabled ? 'Override ON' : 'Override OFF' }}
+                </button>
+              </div>
+              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }}">
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Physical converter diameter. Larger = more torque capacity.">Diameter</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.diameterIn - 8) / 7) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="8" max="15" step="0.25"
+                           ng-model="converter.diameterIn" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ useMetric ? (converter.diameterIn * 25.4).toFixed(0) : (+converter.diameterIn).toFixed(2) }}</span>
+                  <span class="fl-tune-unit">{{ useMetric ? 'mm' : 'in' }}</span>
+                </div>
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Torque multiplication factor at stall.">Stall Ratio</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.stallTorqueRatio - 1.0) / 2.5) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="1.0" max="3.5" step="0.05"
+                           ng-model="converter.stallTorqueRatio" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+converter.stallTorqueRatio).toFixed(2) }}</span>
+                  <span class="fl-tune-unit">&times;T</span>
+                </div>
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Speed ratio at coupling point. Lower = earlier coupling.">Coupling SR</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.couplingAVRatio - 0.5) / 0.45) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0.5" max="0.95" step="0.01"
+                           ng-model="converter.couplingAVRatio" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+converter.couplingAVRatio).toFixed(2) }}</span>
+                  <span class="fl-tune-unit">SR</span>
+                </div>
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Stator blade profile — controls K-factor sharpness.">Stator Profile</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.converterStiffness - 1) / 29) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="1" max="30" step="0.5"
+                           ng-model="converter.converterStiffness" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+converter.converterStiffness).toFixed(1) }}</span>
+                  <span class="fl-tune-unit"></span>
+                </div>
+
+                <div class="fl-tune-row fl-param-cell--full">
+                  <span class="fl-tune-label" data-tip="ATF type — determines fluid density and capacity scaling.">Fluid</span>
+                  <div class="fl-dropdown" style="width:150px;">
+                    <div class="fl-dropdown-trigger"
+                         ng-class="{'fl-dropdown-trigger--open': openDropdown==='convFluid'}"
+                         ng-click="openDropdown = openDropdown==='convFluid' ? null : 'convFluid'; $event.stopPropagation()">
+                      {{ {'dexron2':'GM Dexron II','dexron6':'GM Dexron VI','mercon5':'Ford Mercon V','atf':'ATF (Dexron III)','type_f':'Ford Type-F','mopar_atf':'Chrysler ATF+4','maxlife':'Valvoline MaxLife','redline_d4':'Red Line D4'}[converter.fluidType] || 'ATF (Dexron III)' }}
+                    </div>
+                    <div class="fl-dropdown-menu" ng-show="openDropdown === 'convFluid'">
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='dexron2'}" ng-click="converter.fluidType='dexron2'; applyConverterConfig(); openDropdown=null">GM Dexron II</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='dexron6'}" ng-click="converter.fluidType='dexron6'; applyConverterConfig(); openDropdown=null">GM Dexron VI</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='mercon5'}" ng-click="converter.fluidType='mercon5'; applyConverterConfig(); openDropdown=null">Ford Mercon V</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='atf'}" ng-click="converter.fluidType='atf'; applyConverterConfig(); openDropdown=null">ATF (Dexron III)</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='type_f'}" ng-click="converter.fluidType='type_f'; applyConverterConfig(); openDropdown=null">Ford Type-F</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='mopar_atf'}" ng-click="converter.fluidType='mopar_atf'; applyConverterConfig(); openDropdown=null">Chrysler ATF+4</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='maxlife'}" ng-click="converter.fluidType='maxlife'; applyConverterConfig(); openDropdown=null">Valvoline MaxLife</div>
+                      <div class="fl-dropdown-option" ng-class="{'fl-dropdown-option--active': converter.fluidType==='redline_d4'}" ng-click="converter.fluidType='redline_d4'; applyConverterConfig(); openDropdown=null">Red Line D4 ATF</div>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- Lock-Up Clutch -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header">Lock-Up Clutch</div>
+              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }}">
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Peak torque capacity of the lock-up clutch.">Torque Cap</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.lockupClutchTorque - 50) / 4950) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="50" max="5000" step="10"
+                           ng-model="converter.lockupClutchTorque" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ useMetric ? (+converter.lockupClutchTorque).toFixed(0) : (converter.lockupClutchTorque * 0.7376).toFixed(0) }}</span>
+                  <span class="fl-tune-unit">{{ useMetric ? 'Nm' : 'lb·ft' }}</span>
+                </div>
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="Lock-up clutch damping. Lower = shudder, higher = snappy.">Damping</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((converter.lockupClutchDampRatio - 0.05) / 0.45) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0.05" max="0.50" step="0.01"
+                           ng-model="converter.lockupClutchDampRatio" ng-change="applyConverterConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ (+converter.lockupClutchDampRatio).toFixed(2) }}</span>
+                  <span class="fl-tune-unit"></span>
+                </div>
+
+              </div>
+            </div>
+            </div><!-- /fl-conv-split-left -->
+            </div><!-- /fl-conv-split -->
+
+          </div>
+        </div>
+        <!-- end CONVERTER TAB -->
+
+        <!-- ECU TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='ecu'">
+
+          <!-- No engine detected -->
+          <div ng-if="ecu.hasEngine === false" class="fl-tune-category" style="margin:12px;">
+            <div style="text-align:center;padding:24px 10px;color:var(--text-3);">
+              <div style="font-size:20px;margin-bottom:6px;">&#9875;</div>
+              <div style="font-size:9px;letter-spacing:0.1em;text-transform:uppercase;">No Engine Found</div>
+              <div style="font-size:8px;margin-top:4px;opacity:0.6;">Drive a vehicle with a combustion engine</div>
+            </div>
+          </div>
+
+          <!-- Detecting -->
+          <div ng-if="ecu.hasEngine === null" class="fl-tune-category" style="margin:12px;">
+            <div style="text-align:center;padding:20px 10px;color:var(--text-3);">
+              <div style="font-size:9px;letter-spacing:0.1em;text-transform:uppercase;opacity:0.5;">Detecting&hellip;</div>
+            </div>
+          </div>
+
+          <!-- ECU controls -->
+          <div ng-if="ecu.hasEngine === true">
+
+            <!-- Engine info -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header">Engine Info</div>
+              <div class="fl-tc-live">
+                <div class="fl-tc-kpi">
+                  <span class="fl-tc-kpi-val">{{ ecu.origMaxRPM.toFixed(0) }}</span>
+                  <span class="fl-tc-kpi-label">Stock Rev Lim</span>
+                </div>
+                <div class="fl-tc-kpi">
+                  <span class="fl-tc-kpi-val">{{ useMetric ? ecu.origMaxTorqueNm.toFixed(0) : (ecu.origMaxTorqueNm * 0.7376).toFixed(0) }}</span>
+                  <span class="fl-tc-kpi-label">Peak {{ useMetric ? 'Nm' : 'lb&#183;ft' }}</span>
+                </div>
+                <div class="fl-tc-kpi">
+                  <span class="fl-tc-kpi-val">{{ ecu.currentRevLimiterRPM.toFixed(0) }}</span>
+                  <span class="fl-tc-kpi-label">Active Lim</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Override toggle + params -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                <span style="flex:1">ECU Override</span>
+                <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                        ng-class="{'fl-btn--accent': ecu.overrideEnabled}"
+                        ng-click="ecu.overrideEnabled=!ecu.overrideEnabled; applyEcuConfig()">
+                  {{ ecu.overrideEnabled ? 'On' : 'Off' }}
+                </button>
+              </div>
+
+              <!-- Rev Limiter -->
+              <div class="fl-tune-row" style="opacity:{{ ecu.overrideEnabled ? 1 : 0.4 }}">
+                <span class="fl-tune-label" data-tip="Override the rev limiter. Set lower for a power limit, or slightly higher than stock to remove the soft cut. Applies immediately.">Rev Limit</span>
+                <div class="fl-tune-slider-wrap">
+                  <div class="fl-tune-track-bg"></div>
+                  <div class="fl-tune-track-fill" style="width:{{ (((+ecu.revLimiterRPM) - (ecu.idleRPM + 500)) / Math.max(1, (ecu.origMaxRPM + 1500) - (ecu.idleRPM + 500))) * 100 }}%"></div>
+                  <input type="range" class="fl-tune-slider no-drag"
+                         ng-attr-min="{{ ecu.idleRPM + 500 || 1000 }}"
+                         ng-attr-max="{{ ecu.origMaxRPM + 1500 || 9000 }}"
+                         step="50"
+                         ng-model="ecu.revLimiterRPM" ng-change="applyEcuConfig()">
+                </div>
+                <span class="fl-tune-val">{{ (+ecu.revLimiterRPM).toFixed(0) }}</span>
+                <span class="fl-tune-unit">rpm</span>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+        <!-- end ECU TAB -->
 
       </div>
     </div>
