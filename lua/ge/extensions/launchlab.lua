@@ -1097,6 +1097,7 @@ function M.onUpdate(dt)
       local p = _presetsPayload()
       if p then payload.presets = p end  -- only sent when dirty (after reload/save)
       if _settingsDirty then
+        _vehicleKey = _vehicleKey or _buildVehicleKey()  -- ensure key is set before savedSettings fires
         payload.savedSettings = {
           tcConfig             = _lastTCConfig,
           logMaster            = logState.masterEnabled,

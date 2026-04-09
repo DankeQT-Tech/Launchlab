@@ -1936,8 +1936,12 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             if (ss.logStopDistanceM     !== undefined) { $scope.logOptions.stopDistanceM = +ss.logStopDistanceM; $scope.syncLogStopDistanceDisplay(); }
             // NOTE: useMetric is intentionally NOT restored from Lua — localStorage is the sole source of truth
             // Per-vehicle store is authoritative for TC+shifter — override whatever Lua had
+            // Ensure activeVehicleKey is set even if vehicleChanged block hasn't fired yet
+            if (!_activeVehicleKey && d.vehicleKey) _activeVehicleKey = d.vehicleKey;
             _loadVehicleConfig(_activeVehicleKey);
             _applyShifterConfig();
+            if ($scope.converter.overrideEnabled) { _applyConverterConfig(); }
+            if ($scope.ecu.overrideEnabled) { _applyEcuConfig(); }
             _lsSave();
           }
         });
