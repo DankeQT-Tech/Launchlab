@@ -1380,42 +1380,42 @@ label,
 .fl-tune-tab--active { color:var(--text); border-bottom-color:var(--accent); background:rgba(255,255,255,0.04); }
 .fl-tune-tab--active .fl-tune-tab-icon { color:var(--accent); }
 .fl-tune-tab-icon { font-size:10px; }
-/* -- Presets dropdown -- */
-.fl-preset-wrap {
-  position:relative;
+/* -- Presets full tab -- */
+.fl-presets-panel {
+  display:flex; flex-direction:column; height:100%; padding:10px 10px 6px;
+  box-sizing:border-box;
 }
-.fl-preset-panel {
-  position:absolute; top:calc(100% + 4px); right:0; z-index:200;
-  width:200px;
-  background:var(--bg-2); border:1px solid var(--border);
-  border-radius:4px; box-shadow:0 4px 16px rgba(0,0,0,0.5);
-  display:flex; flex-direction:column; overflow:hidden;
+.fl-presets-header {
+  font-size:8.5px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase;
+  color:var(--text-3); margin-bottom:8px; flex-shrink:0;
 }
-.fl-preset-list {
-  max-height:160px; overflow-y:auto;
+.fl-presets-list {
+  flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:2px; min-height:0;
+}
+.fl-presets-empty {
+  font-size:9px; color:var(--text-3); text-align:center; margin-top:20px;
 }
 .fl-preset-item {
   display:flex; align-items:center; padding:0 8px;
-  height:26px; cursor:pointer; gap:6px;
+  height:28px; cursor:pointer; gap:6px;
   font-size:9px; color:var(--text);
+  background:var(--bg-2); border:1px solid var(--border); border-radius:3px;
+  flex-shrink:0;
 }
-.fl-preset-item:hover { background:rgba(255,255,255,0.06); }
+.fl-preset-item:hover { background:rgba(255,255,255,0.06); border-color:var(--accent); }
 .fl-preset-item-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .fl-preset-item-del {
-  flex:0 0 auto; font-size:9px; color:var(--text-3);
-  background:none; border:none; cursor:pointer; padding:2px 4px;
+  flex:0 0 auto; font-size:10px; color:var(--text-3);
+  background:none; border:none; cursor:pointer; padding:2px 5px;
   border-radius:2px; line-height:1;
 }
 .fl-preset-item-del:hover { color:#e75; background:rgba(200,80,60,0.15); }
-.fl-preset-empty {
-  padding:10px 8px; font-size:9px; color:var(--text-3); text-align:center;
-}
-.fl-preset-save {
-  display:flex; gap:4px; align-items:center;
-  padding:6px 8px; border-top:1px solid var(--border);
+.fl-presets-save {
+  display:flex; gap:4px; align-items:center; flex-shrink:0;
+  padding-top:8px; border-top:1px solid var(--border); margin-top:6px;
 }
 .fl-preset-name-input {
-  flex:1; min-width:0; height:22px;
+  flex:1; min-width:0; height:24px;
   background:var(--bg); color:var(--text); border:1px solid var(--border);
   border-radius:3px; font-size:9px; padding:0 6px; outline:none;
 }
@@ -1625,6 +1625,12 @@ label,
          title="ECU Tuning">
         <span class="fl-nav-icon">&#9875;</span>
         <span class="fl-nav-label">ECU</span>
+      </a>
+      <div class="fl-nav-sep"></div>
+      <a class="fl-nav-item" ng-class="{active: tab==='presets'}" ng-click="setTab('presets')"
+         title="Saved Presets">
+        <span class="fl-nav-icon">&#9733;</span>
+        <span class="fl-nav-label">Presets</span>
       </a>
     </aside>
 
@@ -1901,24 +1907,6 @@ label,
           <div class="fl-panel-header">
             <span class="fl-panel-title">Tuning Variables</span>
             <div class="fl-panel-actions">
-              <div class="fl-preset-wrap" ng-show="tuneGroups.length">
-                <button class="fl-btn" ng-click="showPresetsPanel=!showPresetsPanel">Presets</button>
-                <div class="fl-preset-panel" ng-show="showPresetsPanel">
-                  <div class="fl-preset-list">
-                    <div class="fl-preset-empty" ng-show="!presets.length">No presets saved</div>
-                    <div class="fl-preset-item" ng-repeat="p in presets" ng-click="loadPreset(p)">
-                      <span class="fl-preset-item-name" title="{{ p.name }}">{{ p.name }}</span>
-                      <button class="fl-preset-item-del" ng-click="deletePreset(p, $event)" title="Delete">&times;</button>
-                    </div>
-                  </div>
-                  <div class="fl-preset-save">
-                          <input class="fl-preset-name-input" type="text" ng-model="presetName"
-                            placeholder="name&hellip;" maxlength="40"
-                            ng-keydown="$event.keyCode===13 && presetName && presetName.trim() && savePreset()">
-                          <button class="fl-btn fl-btn--accent" ng-click="savePreset()" ng-disabled="!(presetName && presetName.trim())">Save</button>
-                  </div>
-                </div>
-              </div>
               <button class="fl-btn" ng-click="resetTuningVars()" ng-show="tuneGroups.length">Reset</button>
               <button class="fl-btn fl-btn--accent" ng-click="applyTuningVars()" ng-show="tuneGroups.length">Apply</button>
             </div>
@@ -2698,6 +2686,27 @@ label,
           </div>
         </div>
         <!-- end ECU TAB -->
+
+        <!-- PRESETS TAB -->
+        <div class="fl-tab-panel" ng-show="tab==='presets'">
+          <div class="fl-presets-panel">
+            <div class="fl-presets-header">Saved Presets</div>
+            <div class="fl-presets-list">
+              <div class="fl-presets-empty" ng-show="!presets.length">No presets saved yet.<br>Tune, then save below.</div>
+              <div class="fl-preset-item" ng-repeat="p in presets" ng-click="loadPreset(p)">
+                <span class="fl-preset-item-name" title="{{ p.name }}">{{ p.name }}</span>
+                <button class="fl-preset-item-del" ng-click="deletePreset(p, $event)" title="Delete">&times;</button>
+              </div>
+            </div>
+            <div class="fl-presets-save">
+              <input class="fl-preset-name-input" type="text" ng-model="presetName"
+                     placeholder="preset name&hellip;" maxlength="40"
+                     ng-keydown="$event.keyCode===13 && presetName && presetName.trim() && savePreset()">
+              <button class="fl-btn fl-btn--accent" ng-click="savePreset()" ng-disabled="!(presetName && presetName.trim())">Save</button>
+            </div>
+          </div>
+        </div>
+        <!-- end PRESETS TAB -->
 
       </div>
     </div>

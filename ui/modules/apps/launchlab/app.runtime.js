@@ -1069,20 +1069,25 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       };
 
       // ─────────────────────────────────────────────
-      // PRESETS  (persisted via Lua file I/O)
-      // ─────────────────────────────────────────────
-      $scope.presets        = [];
+// PRESETS  (persisted via localStorage — no Lua dependency)
+      // ─────────────────────────────────────────────────────────────
+      var _LS_PRESETS_KEY = 'launchlab_user_presets_v1';
+
       $scope.presetSelected = null;
       $scope.presetName     = '';
-      $scope.showPresetsPanel = false;
 
       var _persistPresets = function() {
-        var json = JSON.stringify($scope.presets);
-        bngApi.engineLua(
-          'extensions.launchlab.savePresetsJson(\'' +
-          json.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
-        );
+        try { localStorage.setItem(_LS_PRESETS_KEY, JSON.stringify($scope.presets)); } catch(e) {}
       };
+
+      // Load from localStorage immediately — no async Lua round-trip needed
+      (function() {
+        try {
+          var raw = localStorage.getItem(_LS_PRESETS_KEY);
+          $scope.presets = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray($scope.presets)) $scope.presets = [];
+        } catch(e) { $scope.presets = []; }
+      })();
 
       $scope.savePreset = function() {
         var name = ($scope.presetName || '').trim();
@@ -1120,11 +1125,22 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           recoveryRate:    t.recoveryRate,
           attackRate:      t.attackRate,
         };
+        var cv = $scope.converter;
+        var convSnap = {
+          overrideEnabled:       cv.overrideEnabled,
+          diameterIn:            cv.diameterIn,
+          stallTorqueRatio:      cv.stallTorqueRatio,
+          couplingAVRatio:       cv.couplingAVRatio,
+          converterStiffness:    cv.converterStiffness,
+          fluidType:             cv.fluidType,
+          lockupClutchTorque:    cv.lockupClutchTorque,
+          lockupClutchDampRatio: cv.lockupClutchDampRatio,
+        };
         var list = $scope.presets.slice();
         for (var i = 0; i < list.length; i++) {
-          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; list[i].tc = tcSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
+          if (list[i].name === name) { list[i].vals = vals; list[i].shifter = shifterSnap; list[i].tc = tcSnap; list[i].conv = convSnap; $scope.presets = list; _persistPresets(); $scope.presetName = ''; return; }
         }
-        list.push({ name: name, vals: vals, shifter: shifterSnap, tc: tcSnap });
+        list.push({ name: name, vals: vals, shifter: shifterSnap, tc: tcSnap, conv: convSnap });
         $scope.presets = list;
         _persistPresets();
         $scope.presetName = '';
@@ -1132,7 +1148,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
 
       $scope.loadPreset = function(preset) {
         if (!preset || !preset.vals) return;
-        $scope.showPresetsPanel = false;
         var vals = preset.vals;
         // Snapshot this preset as the new reset target — convert raw vals to display scale
         _presetOriginals = {};
@@ -1185,6 +1200,19 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (tc.attackRate      !== undefined) $scope.tc.attackRate      = +tc.attackRate;
           _sendTCConfig();
           _saveVehicleConfig();
+        }
+        // Load converter settings if present
+        if (preset.conv) {
+          var pc = preset.conv;
+          if (pc.overrideEnabled       !== undefined) $scope.converter.overrideEnabled       = !!pc.overrideEnabled;
+          if (pc.diameterIn            !== undefined) $scope.converter.diameterIn            = +pc.diameterIn;
+          if (pc.stallTorqueRatio      !== undefined) $scope.converter.stallTorqueRatio      = +pc.stallTorqueRatio;
+          if (pc.couplingAVRatio       !== undefined) $scope.converter.couplingAVRatio       = +pc.couplingAVRatio;
+          if (pc.converterStiffness    !== undefined) $scope.converter.converterStiffness    = +pc.converterStiffness;
+          if (pc.fluidType             !== undefined) $scope.converter.fluidType             = pc.fluidType;
+          if (pc.lockupClutchTorque    !== undefined) $scope.converter.lockupClutchTorque    = +pc.lockupClutchTorque;
+          if (pc.lockupClutchDampRatio !== undefined) $scope.converter.lockupClutchDampRatio = +pc.lockupClutchDampRatio;
+          if ($scope.converter.overrideEnabled) _applyConverterConfig();
         }
         setTimeout(function() {
           var sliders = document.querySelectorAll('.fl-tune-slider');
@@ -1840,9 +1868,6 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             _tuneVarsFingerprint = null;
           }
           $scope.data = d;
-          if (d.presets) {
-            $scope.presets = d.presets;
-          }
           if (d.tuningVars) {
             // Build a fingerprint of the current var-set (names only) to detect parts changes.
             // When the fingerprint changes the vehicle's available tuning vars have changed → rebuild.
@@ -2822,10 +2847,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       var _initCanvasesTimeout = $timeout(_initCanvases, 120);
       $timeout(function() {
         bngApi.engineLua('if extensions and extensions.reload then extensions.reload("launchlab") elseif extensions and extensions.load then extensions.load("launchlab") end if extensions and extensions.launchlab and extensions.launchlab.setLogMaster then extensions.launchlab.setLogMaster(true) end if extensions and extensions.launchlab and extensions.launchlab.refresh then extensions.launchlab.refresh() end');
-        // Begär presets separat efter att Lua hunnit ladda
-        setTimeout(function() {
-          bngApi.engineLua('if extensions and extensions.launchlab and extensions.launchlab.requestPresets then extensions.launchlab.requestPresets() end');
-        }, 500);
+        // Presets laddas nu från localStorage direkt — ingen Lua-request behövs
       }, 0);
 
       // ─────────────────────────────────────────────
