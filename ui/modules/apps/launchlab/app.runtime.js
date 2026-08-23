@@ -2,6 +2,8 @@
 'use strict';
 
 var _flAssetVersion = Date.now();
+var _LL_VERSION = '0.3.8';
+var _LL_RELEASE_API = 'https://api.github.com/repos/DankeQT-Tech/LaunchLab-release/releases/latest';
 var _flTplUrl = '/ui/modules/apps/launchlab/app.html?v=' + _flAssetVersion;
 var _flLinkArmSvgUrl = '/ui/modules/apps/launchlab/assets/linkarm.svg?v=' + _flAssetVersion;
 var _flObjArmAsset = {
@@ -22,6 +24,28 @@ var _flObjArmAsset = {
   drawEdgeLines: false
 };
 
+function _llNormalizeVersion(raw) {
+  var text = String(raw || '').trim();
+  if (!text) return '';
+  text = text.replace(/^v/i, '');
+  text = text.replace(/[^0-9.].*$/, '');
+  return text;
+}
+
+function _llCompareVersions(a, b) {
+  var pa = _llNormalizeVersion(a).split('.');
+  var pb = _llNormalizeVersion(b).split('.');
+  var len = Math.max(pa.length, pb.length);
+  var i;
+  for (i = 0; i < len; i++) {
+    var na = parseInt(pa[i] || '0', 10);
+    var nb = parseInt(pb[i] || '0', 10);
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
 angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCache', function($timeout, $templateCache) {
 
   return {
@@ -37,6 +61,29 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.tab       = 'inputs';
       $scope.useMetric = true;
       $scope.minimized = false;
+      $scope.appVersion = _LL_VERSION;
+      $scope.updater = {
+        currentVersion: _LL_VERSION,
+        latestVersion: '',
+        latestTag: '',
+        releaseUrl: '',
+        downloadUrl: '',
+        checking: false,
+        status: 'idle',
+        message: '',
+        error: '',
+        busy: false,
+        updateAvailable: false,
+        progressPct: 0,
+        progressText: '',
+        bytesNow: 0,
+        bytesTotal: 0,
+        canAutoUpdate: true,
+        needsReload: false,
+        visible: false
+      };
+      var _updateReloadQueued = false;
+      var _updateReloadTimer = null;
 
       $scope.data = {
         hasData: false,
@@ -205,6 +252,148 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       _lsRestore();
       // Sync metric preference into Lua immediately after restore so settings.json stays consistent
       try { bngApi.engineLua('extensions.launchlab.setMetric(' + ($scope.useMetric ? 'true' : 'false') + ')'); } catch(e) {}
+
+      function _formatUpdaterBytes(bytes) {
+        var num = Number(bytes || 0);
+        if (!isFinite(num) || num <= 0) return '';
+        if (num >= 1024 * 1024) return (num / (1024 * 1024)).toFixed(1) + ' MB';
+        if (num >= 1024) return Math.round(num / 1024) + ' KB';
+        return Math.round(num) + ' B';
+      }
+
+      function _updateUpdaterView() {
+        var u = $scope.updater;
+        u.busy = u.status === 'downloading' || u.status === 'installing' || u.status === 'reloading';
+        u.visible = !!(u.updateAvailable || u.busy || u.error || u.checking || u.needsReload);
+        if (u.status === 'downloading') {
+          u.progressText = u.progressPct > 0 ? ('Downloading ' + u.progressPct + '%') : 'Downloading';
+          return;
+        }
+        if (u.status === 'installing') {
+          u.progressText = 'Installing';
+          return;
+        }
+        if (u.status === 'reloading') {
+          u.progressText = 'Reloading';
+          return;
+        }
+        if (u.needsReload) {
+          u.progressText = 'Update installed';
+          return;
+        }
+        if (u.error) {
+          u.progressText = u.error;
+          return;
+        }
+        u.progressText = '';
+      }
+
+      function _fetchJson(url) {
+        if (window.fetch) {
+          return window.fetch(url, {
+            cache: 'no-store',
+            headers: {
+              'Accept': 'application/vnd.github+json'
+            }
+          }).then(function(response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+          });
+        }
+        return new Promise(function(resolve, reject) {
+          var xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          xhr.onreadystatechange = function() {
+            if (xhr.readyState !== 4) return;
+            if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 0) {
+              try {
+                resolve(JSON.parse(xhr.responseText));
+              } catch (err) {
+                reject(err);
+              }
+              return;
+            }
+            reject(new Error('HTTP ' + xhr.status));
+          };
+          xhr.onerror = function() { reject(new Error('Network error')); };
+          xhr.send();
+        });
+      }
+
+      function _scheduleUpdaterReload() {
+        if (_updateReloadQueued) return;
+        _updateReloadQueued = true;
+        _updateReloadTimer = $timeout(function() {
+          $scope.updater.status = 'reloading';
+          $scope.updater.needsReload = false;
+          $scope.updater.message = 'Reloading';
+          $scope.updater.error = '';
+          $scope.updater.updateAvailable = false;
+          _updateUpdaterView();
+          bngApi.engineLua('if extensions and extensions.reload then extensions.reload("launchlab") elseif extensions and extensions.load then extensions.load("launchlab") end if extensions and extensions.launchlab and extensions.launchlab.refresh then extensions.launchlab.refresh() end if type(reloadUI) == "function" then reloadUI() end');
+        }, 400, false);
+      }
+
+      function _checkForUpdates(force) {
+        if ($scope.updater.checking || $scope.updater.busy) return;
+        $scope.updater.checking = true;
+        $scope.updater.error = '';
+        $scope.updater.message = force ? 'Checking for updates' : '';
+        _updateUpdaterView();
+        _fetchJson(_LL_RELEASE_API).then(function(data) {
+          var assets = Array.isArray(data && data.assets) ? data.assets : [];
+          var latestTag = String(data && data.tag_name || '');
+          var latestVersion = _llNormalizeVersion(latestTag || data && data.name);
+          var releaseUrl = String(data && data.html_url || '');
+          var downloadUrl = '';
+          var i;
+          for (i = 0; i < assets.length; i++) {
+            if (assets[i] && assets[i].name === 'LaunchLab.zip' && assets[i].browser_download_url) {
+              downloadUrl = assets[i].browser_download_url;
+              break;
+            }
+          }
+          _commitScope(function() {
+            var hasUpdate = latestVersion && _llCompareVersions(latestVersion, _LL_VERSION) > 0;
+            $scope.updater.checking = false;
+            $scope.updater.latestVersion = latestVersion;
+            $scope.updater.latestTag = latestTag;
+            $scope.updater.releaseUrl = releaseUrl;
+            $scope.updater.downloadUrl = downloadUrl;
+            $scope.updater.updateAvailable = !!hasUpdate;
+            $scope.updater.message = hasUpdate ? ('Update ' + latestVersion + ' available') : '';
+            $scope.updater.error = (!downloadUrl && hasUpdate) ? 'Missing download asset' : '';
+            _updateUpdaterView();
+          });
+        }).catch(function(err) {
+          _commitScope(function() {
+            $scope.updater.checking = false;
+            $scope.updater.error = 'Update check failed';
+            $scope.updater.message = err && err.message ? err.message : 'Unknown error';
+            _updateUpdaterView();
+          });
+        });
+      }
+
+      $scope.installUpdate = function() {
+        if (!$scope.updater.updateAvailable || !$scope.updater.downloadUrl || $scope.updater.busy) return;
+        var payload = {
+          version: $scope.updater.latestVersion,
+          tag: $scope.updater.latestTag,
+          url: $scope.updater.downloadUrl
+        };
+        $scope.updater.status = 'downloading';
+        $scope.updater.message = 'Downloading';
+        $scope.updater.error = '';
+        $scope.updater.progressPct = 0;
+        $scope.updater.needsReload = false;
+        _updateUpdaterView();
+        bngApi.engineLua(
+          'extensions.launchlab.installUpdate(\'' +
+          JSON.stringify(payload).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+      };
+      $scope.checkForUpdates = function() { _checkForUpdates(true); };
 
       // ─── Per-vehicle TC + Shifter persistence ────────────────────────────
       var _LS_VEH_KEY = 'launchlab_vehicles_v2'; // v2: stable model+config key (was runtime id)
@@ -2094,11 +2283,44 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         });
       });
 
+      var unListenUpdater = $scope.$on('LaunchLabUpdaterState', function(event, d) {
+        if (!d) return;
+        _commitScope(function() {
+          if (d.currentVersion) $scope.updater.currentVersion = String(d.currentVersion);
+          if (d.latestVersion !== undefined) $scope.updater.latestVersion = String(d.latestVersion || '');
+          if (d.latestTag !== undefined) $scope.updater.latestTag = String(d.latestTag || '');
+          if (d.releaseUrl !== undefined) $scope.updater.releaseUrl = String(d.releaseUrl || '');
+          if (d.downloadUrl !== undefined) $scope.updater.downloadUrl = String(d.downloadUrl || '');
+          if (d.status !== undefined) $scope.updater.status = String(d.status || 'idle');
+          if (d.message !== undefined) $scope.updater.message = String(d.message || '');
+          if (d.error !== undefined) $scope.updater.error = String(d.error || '');
+          if (d.canAutoUpdate !== undefined) $scope.updater.canAutoUpdate = !!d.canAutoUpdate;
+          if (d.progress !== undefined && d.progress !== null && isFinite(+d.progress)) {
+            $scope.updater.progressPct = Math.max(0, Math.min(100, Math.round((+d.progress) * 100)));
+          }
+          if (d.bytesNow !== undefined && d.bytesNow !== null && isFinite(+d.bytesNow)) $scope.updater.bytesNow = +d.bytesNow;
+          if (d.bytesTotal !== undefined && d.bytesTotal !== null && isFinite(+d.bytesTotal)) {
+            $scope.updater.bytesTotal = +d.bytesTotal;
+          }
+          if (d.needsReload !== undefined) $scope.updater.needsReload = !!d.needsReload;
+          if (d.updateAvailable !== undefined) $scope.updater.updateAvailable = !!d.updateAvailable;
+          if ($scope.updater.status === 'downloading' && $scope.updater.bytesNow > 0) {
+            $scope.updater.message = _formatUpdaterBytes($scope.updater.bytesNow) + ($scope.updater.bytesTotal > 0 ? (' / ' + _formatUpdaterBytes($scope.updater.bytesTotal)) : '');
+          }
+          _updateUpdaterView();
+          if ($scope.updater.needsReload) {
+            _scheduleUpdaterReload();
+          }
+        });
+      });
+
       $scope.$on('$destroy', function() {
         $timeout.cancel(_initCanvasesTimeout);
         unListenData();
         unListenLog();
+        unListenUpdater();
         unListenShifter();
+        if (_updateReloadTimer) $timeout.cancel(_updateReloadTimer);
         if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
         if (_geomView.detach) _geomView.detach();
         if (_logPlotView.detach) _logPlotView.detach();
@@ -5453,6 +5675,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       _tipRoot.addEventListener('mouseenter', _onTipEnter, true);
       _tipRoot.addEventListener('mouseleave', _onTipLeave, true);
       _tipRoot.addEventListener('mousedown',  _onTipLeave, true);
+
+      $timeout(function() {
+        try { bngApi.engineLua('extensions.launchlab.requestUpdaterState()'); } catch (e) {}
+        _checkForUpdates(false);
+      }, 250, false);
 
       $scope.$on('$destroy', function() {
         if (window._launchlabCadInvoke) delete window._launchlabCadInvoke;

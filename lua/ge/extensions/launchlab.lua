@@ -6,8 +6,12 @@
 local M = {}
 
 local jbeamIO = require('jbeam/io')
+local _httpsOk, https = pcall(require, 'ssl.https')
+local _ltn12Ok, ltn12 = pcall(require, 'ltn12')
+local _socketOk, socket = pcall(require, 'socket')
 
 -- ─── Constants ───────────────────────────────────────────────────────────────
+local APP_VERSION          = "0.3.8"
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
 local DEFAULT_CG_Z_M       = 0.50
@@ -15,6 +19,9 @@ local DEFAULT_WHEELBASE_IN = 101.0
 local DEFAULT_LOG_STOP_DISTANCE_M = 402.0
 local LOG_TRANSBRAKE_THRESHOLD    = 0.5
 local LOG_BRAKE_THRESHOLD         = 0.05
+local UPDATER_RELEASE_PAGE        = "https://github.com/DankeQT-Tech/LaunchLab-release/releases/latest"
+local UPDATER_TARGET_VPATH        = "/mods/LaunchLab.zip"
+local UPDATER_TEMP_VPATH          = "/mods/LaunchLab.update.zip"
 
 -- ─── Settings — adjusted by JS via public API ────────────────────────────────
 local cfg = {
@@ -230,6 +237,61 @@ local function stopLogForReason(reason)
   end
 end
 
+local updaterState = {
+  currentVersion = APP_VERSION,
+  latestVersion = "",
+  latestTag = "",
+  releaseUrl = UPDATER_RELEASE_PAGE,
+  downloadUrl = "",
+  status = "idle",
+  message = "",
+  error = "",
+  progress = 0,
+  bytesNow = 0,
+  bytesTotal = 0,
+  speedBps = 0,
+  canAutoUpdate = _httpsOk and _ltn12Ok and _socketOk,
+  needsReload = false,
+  updateAvailable = false,
+}
+
+local function _updaterPayload()
+  local payload = {}
+  for k, v in pairs(updaterState) do payload[k] = v end
+  return payload
+end
+
+local function triggerUpdaterState()
+  if not guihooks then return end
+  pcall(guihooks.trigger, "LaunchLabUpdaterState", _updaterPayload())
+end
+
+local function _setUpdaterState(status, message, extra)
+  if status ~= nil then updaterState.status = status end
+  if message ~= nil then updaterState.message = message end
+  if extra then
+    for k, v in pairs(extra) do
+      updaterState[k] = v
+    end
+  end
+  triggerUpdaterState()
+end
+
+local function _updaterDevInstallPresent()
+  return FS:directoryExists('/mods/unpacked/launchlab') or FS:directoryExists('/mods/unpacked/LaunchLab')
+end
+
+local function _updaterHasDownloadBackend()
+  return (core_online and core_online.download) or (_httpsOk and _ltn12Ok and _socketOk)
+end
+
+local function _refreshUpdaterEligibility()
+  updaterState.canAutoUpdate = _updaterHasDownloadBackend() and not _updaterDevInstallPresent()
+  if not updaterState.canAutoUpdate and _updaterDevInstallPresent() and updaterState.error == "" then
+    updaterState.message = "Unpacked install detected"
+  end
+end
+
 -- ─── Geometry & payload calculation ─────────────────────────────────────────
 -- Returns a browser-ready table directly (no separate _buildUiPayload step).
 local function getCgMeters(packet)
@@ -312,6 +374,231 @@ local function _presetsPayload()
   if not _presetsDirty then return nil end
   _presetsDirty = false
   return _tunePresets
+end
+
+local function _updaterIsLaunchLabArchive(vpath)
+  if type(vpath) ~= "string" then return false end
+  local lower = string.lower(vpath)
+  local basename = lower:match("([^/]+)%.zip$")
+  if not basename then return false end
+  return basename == "launchlab" or basename == "launchlab.update" or string.startswith(basename, "launchlab-v")
+end
+
+local function _updaterListLaunchLabArchives()
+  local files = FS:findFiles('/mods', '*', -1, false, false) or {}
+  local out = {}
+  local seen = {}
+  for _, vpath in pairs(files) do
+    if _updaterIsLaunchLabArchive(vpath) and not seen[vpath] then
+      out[#out + 1] = vpath
+      seen[vpath] = true
+    end
+  end
+  return out
+end
+
+local function _updaterCleanupTemp()
+  if FS:fileExists(UPDATER_TEMP_VPATH) then
+    FS:removeFile(UPDATER_TEMP_VPATH)
+  end
+end
+
+local function _updaterDeleteArchive(vpath)
+  if type(vpath) ~= "string" or not FS:fileExists(vpath) then return true end
+  local _, basename = path.splitWithoutExt(vpath)
+  local modname = string.lower(tostring(basename or ""))
+  local db = core_modmanager and core_modmanager.getModDB and core_modmanager.getModDB(modname) or nil
+  if db and db.fullpath == vpath and core_modmanager.deleteMod then
+    local ok = core_modmanager.deleteMod(modname)
+    return ok ~= false
+  end
+  return FS:removeFile(vpath) == 0
+end
+
+local function _updaterEnableAutoMount()
+  if core_modmanager and core_modmanager.enableAutoMount then
+    pcall(core_modmanager.enableAutoMount)
+  end
+end
+
+local function _updaterFail(message)
+  _updaterCleanupTemp()
+  _updaterEnableAutoMount()
+  _refreshUpdaterEligibility()
+  _setUpdaterState("idle", "", {
+    error = tostring(message or "Update failed"),
+    progress = 0,
+    bytesNow = 0,
+    bytesTotal = 0,
+    speedBps = 0,
+    needsReload = false,
+  })
+end
+
+local function _updaterAbsoluteUrl(baseUrl, location)
+  if not location or location == "" then return nil end
+  if string.find(location, '^https?://') then return location end
+  if string.sub(location, 1, 1) == '/' then
+    local origin = string.match(baseUrl or "", '^(https?://[^/]+)')
+    if origin then return origin .. location end
+  end
+  return location
+end
+
+local function _updaterResolveRedirects(url, maxHops)
+  if not (_httpsOk and _ltn12Ok) then
+    return nil, 0, nil, "HTTPS modules unavailable"
+  end
+  local current = url
+  for _ = 1, (maxHops or 6) do
+    local _, code, headers, status = https.request({
+      url = current,
+      method = "HEAD",
+      headers = {
+        ["user-agent"] = "LaunchLab-Updater/" .. APP_VERSION,
+        ["accept"] = "application/octet-stream,*/*;q=0.9",
+      },
+      sink = ltn12.sink.null()
+    })
+    code = tonumber(code) or 0
+    if code >= 300 and code < 400 then
+      local location = headers and (headers.location or headers.Location)
+      current = _updaterAbsoluteUrl(current, location)
+      if not current then
+        return nil, 0, nil, "Redirect without location"
+      end
+    else
+      return current, code, headers, status
+    end
+  end
+  return nil, 0, nil, "Too many redirects"
+end
+
+local function _updaterFinalizeInstall(version, tag, downloadUrl)
+  _setUpdaterState("installing", "Installing", {
+    error = "",
+    needsReload = false,
+    progress = 1,
+  })
+
+  for _, vpath in ipairs(_updaterListLaunchLabArchives()) do
+    if vpath ~= UPDATER_TEMP_VPATH and not _updaterDeleteArchive(vpath) then
+      return false, "Failed to remove old LaunchLab archive"
+    end
+  end
+
+  if FS:fileExists(UPDATER_TARGET_VPATH) and not _updaterDeleteArchive(UPDATER_TARGET_VPATH) then
+    return false, "Failed to remove previous LaunchLab.zip"
+  end
+
+  if FS:renameFile(UPDATER_TEMP_VPATH, UPDATER_TARGET_VPATH) ~= 0 then
+    return false, "Failed to move new LaunchLab.zip into mods"
+  end
+
+  if core_modmanager and core_modmanager.workOffChangedMod then
+    pcall(core_modmanager.workOffChangedMod, UPDATER_TARGET_VPATH, 'added')
+  end
+  _updaterEnableAutoMount()
+
+  updaterState.latestVersion = tostring(version or updaterState.latestVersion or "")
+  updaterState.latestTag = tostring(tag or updaterState.latestTag or "")
+  updaterState.downloadUrl = tostring(downloadUrl or updaterState.downloadUrl or "")
+  updaterState.currentVersion = updaterState.latestVersion ~= "" and updaterState.latestVersion or updaterState.currentVersion
+  updaterState.updateAvailable = false
+
+  _setUpdaterState("idle", "Update installed", {
+    error = "",
+    progress = 1,
+    bytesNow = 0,
+    bytesTotal = 0,
+    speedBps = 0,
+    needsReload = true,
+  })
+  return true
+end
+
+local function _updaterCanUseCoreOnline()
+  return core_online
+    and core_online.download
+    and settings
+    and settings.getValue
+    and settings.getValue('onlineFeatures') == 'enable'
+    and Engine and Engine.Online and Engine.Online.isAuthenticated
+    and Engine.Online.isAuthenticated()
+end
+
+local function _updaterDownloadBlocking(downloadUrl)
+  if not (_httpsOk and _ltn12Ok and _socketOk) then
+    return false, "HTTPS download modules unavailable"
+  end
+
+  local resolvedUrl, _, headHeaders, headStatus = _updaterResolveRedirects(downloadUrl, 6)
+  if not resolvedUrl then
+    return false, tostring(headStatus or "Could not resolve update URL")
+  end
+
+  local totalBytes = tonumber(headHeaders and (headHeaders["content-length"] or headHeaders["Content-Length"])) or 0
+  local nativePath = FS:expandFilename(UPDATER_TEMP_VPATH)
+  local fileHandle, fileErr = io.open(nativePath, "wb")
+  if not fileHandle then
+    return false, "Could not open temp update file: " .. tostring(fileErr)
+  end
+
+  local startTime = socket.gettime and socket.gettime() or os.clock()
+  local lastPush = startTime
+  local bytesNow = 0
+
+  local _, code, _, status = https.request({
+    url = resolvedUrl,
+    method = "GET",
+    headers = {
+      ["user-agent"] = "LaunchLab-Updater/" .. APP_VERSION,
+      ["accept"] = "application/octet-stream,*/*;q=0.9",
+    },
+    sink = function(chunk)
+      if chunk then
+        local okWrite, writeErr = fileHandle:write(chunk)
+        if not okWrite then return nil, writeErr or "File write failed" end
+        bytesNow = bytesNow + #chunk
+        local now = socket.gettime and socket.gettime() or os.clock()
+        if now - lastPush >= 0.15 then
+          local elapsed = math.max(now - startTime, 0.001)
+          _setUpdaterState("downloading", "Downloading", {
+            error = "",
+            progress = totalBytes > 0 and (bytesNow / totalBytes) or 0,
+            bytesNow = bytesNow,
+            bytesTotal = totalBytes,
+            speedBps = bytesNow / elapsed,
+            needsReload = false,
+          })
+          lastPush = now
+        end
+      end
+      return 1
+    end
+  })
+
+  fileHandle:close()
+  code = tonumber(code) or 0
+  local endTime = socket.gettime and socket.gettime() or os.clock()
+  local elapsed = math.max(endTime - startTime, 0.001)
+
+  if code ~= 200 then
+    return false, "HTTP " .. tostring(code or status or "download error")
+  end
+  if not FS:fileExists(UPDATER_TEMP_VPATH) then
+    return false, "Downloaded file missing"
+  end
+
+  _setUpdaterState("downloading", "Downloaded", {
+    error = "",
+    progress = 1,
+    bytesNow = bytesNow,
+    bytesTotal = totalBytes,
+    speedBps = bytesNow / elapsed,
+    needsReload = false,
+  })
+  return true
 end
 
 M.savePresetsJson = function(jsonStr)
@@ -1364,6 +1651,8 @@ end
 -- ─── JS public API (called via bngApi.engineLua from app.js) ─────────────────
 function M.refresh()
   _loadSettings()   -- restore TC config + log options from disk after reload
+  _refreshUpdaterEligibility()
+  triggerUpdaterState()
   -- Re-send TC config to vehicle (may have been lost during GE reload)
   if _lastTCConfig then _respawnTCResendTimer = 0.3 end
   if _lastEcuConfig or _lastEcuBoostConfig or _lastEcuIgnitionConfig then _respawnEcuResendTimer = 0.3 end
@@ -1376,6 +1665,110 @@ function M.refresh()
   if veh then _ensureConverterLoaded(veh) end
   forceRefresh = true
   triggerLogUpdate()
+end
+
+function M.requestUpdaterState()
+  _refreshUpdaterEligibility()
+  triggerUpdaterState()
+end
+
+function M.installUpdate(jsonStr)
+  if type(jsonStr) ~= "string" or jsonStr == "" then
+    _updaterFail("Missing update payload")
+    return
+  end
+  if updaterState.status == "downloading" or updaterState.status == "installing" then
+    return
+  end
+
+  local ok, payload = pcall(jsonDecode, jsonStr)
+  if not ok or type(payload) ~= "table" then
+    _updaterFail("Invalid update payload")
+    return
+  end
+
+  _refreshUpdaterEligibility()
+  if not updaterState.canAutoUpdate then
+    _updaterFail("Auto update unavailable for unpacked/dev install")
+    return
+  end
+
+  local downloadUrl = tostring(payload.url or "")
+  local version = tostring(payload.version or "")
+  local tag = tostring(payload.tag or "")
+  if downloadUrl == "" or not string.find(downloadUrl, '^https?://') then
+    _updaterFail("Invalid update URL")
+    return
+  end
+
+  updaterState.latestVersion = version
+  updaterState.latestTag = tag
+  updaterState.downloadUrl = downloadUrl
+  updaterState.updateAvailable = true
+  updaterState.needsReload = false
+  updaterState.error = ""
+  updaterState.bytesNow = 0
+  updaterState.bytesTotal = 0
+  updaterState.speedBps = 0
+  updaterState.progress = 0
+  _setUpdaterState("downloading", "Downloading", nil)
+
+  _updaterCleanupTemp()
+  if core_modmanager and core_modmanager.disableAutoMount then
+    pcall(core_modmanager.disableAutoMount)
+  end
+
+  local function finishInstall()
+    local installOk, installErr = _updaterFinalizeInstall(version, tag, downloadUrl)
+    if not installOk then
+      _updaterFail(installErr)
+    end
+  end
+
+  if _updaterCanUseCoreOnline() then
+    local started = false
+    started = core_online.download(
+      downloadUrl,
+      function(result)
+        local responseCode = tonumber(result and result.responseCode) or 0
+        if responseCode ~= 200 then
+          _updaterFail("Download failed with HTTP " .. tostring(responseCode))
+          return
+        end
+        if not FS:fileExists(UPDATER_TEMP_VPATH) then
+          _updaterFail("Downloaded file missing")
+          return
+        end
+        finishInstall()
+      end,
+      nil,
+      UPDATER_TEMP_VPATH,
+      'get',
+      function(result)
+        local total = tonumber(result and result.dltotal) or 0
+        local now = tonumber(result and result.dlnow) or 0
+        local speed = tonumber(result and result.dlspeed) or 0
+        _setUpdaterState("downloading", "Downloading", {
+          error = "",
+          progress = total > 0 and (now / total) or 0,
+          bytesNow = now,
+          bytesTotal = total,
+          speedBps = speed,
+          needsReload = false,
+        })
+      end
+    )
+    if started ~= false then
+      return
+    end
+  end
+
+  local dlOk, dlErr = _updaterDownloadBlocking(downloadUrl)
+  if not dlOk then
+    _updaterFail(dlErr)
+    return
+  end
+  finishInstall()
 end
 
 function M.reset()

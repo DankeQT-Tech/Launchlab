@@ -207,6 +207,87 @@ label,
 
 /* Topbar actions */
 .fl-topbar-actions { display:flex; align-items:center; gap:6px; margin-left:auto }
+.fl-update-chip {
+  display:flex; align-items:center; gap:8px;
+  min-height:22px;
+  padding:3px 7px 3px 9px;
+  border-radius:999px;
+  border:1px solid rgba(255,214,167,0.10);
+  background:rgba(255,255,255,0.03);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.03);
+  -webkit-app-region:no-drag; app-region:no-drag;
+}
+.fl-update-chip--available {
+  border-color:rgba(255,152,67,0.28);
+  background:rgba(255,152,67,0.08);
+}
+.fl-update-chip--busy {
+  border-color:rgba(255,214,167,0.18);
+  background:rgba(255,255,255,0.05);
+}
+.fl-update-chip--error {
+  border-color:rgba(255,108,108,0.26);
+  background:rgba(255,108,108,0.08);
+}
+.fl-update-dot {
+  width:5px; height:5px; border-radius:50%;
+  background:rgba(255,214,167,0.45);
+  flex-shrink:0;
+  box-shadow:0 0 8px rgba(255,214,167,0.16);
+}
+.fl-update-chip--available .fl-update-dot {
+  background:var(--accent);
+  box-shadow:0 0 10px rgba(255,152,67,0.28);
+}
+.fl-update-chip--busy .fl-update-dot {
+  background:rgba(255,232,182,0.92);
+  box-shadow:0 0 10px rgba(255,232,182,0.22);
+}
+.fl-update-chip--error .fl-update-dot {
+  background:rgba(255,116,116,0.9);
+  box-shadow:0 0 10px rgba(255,116,116,0.22);
+}
+.fl-update-copy {
+  display:flex; flex-direction:column;
+  min-width:0;
+}
+.fl-update-label {
+  color:var(--text-2);
+  font-size:8px;
+  line-height:1.1;
+  letter-spacing:0.12em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.fl-update-meta {
+  color:rgba(255,214,167,0.56);
+  font-size:7px;
+  line-height:1.1;
+  letter-spacing:0.08em;
+  white-space:nowrap;
+}
+.fl-update-action {
+  height:18px;
+  padding:0 8px;
+  border-radius:999px;
+  border:1px solid rgba(255,152,67,0.28);
+  background:rgba(255,152,67,0.12);
+  color:rgba(255,226,194,0.92);
+  font-size:8px;
+  font-weight:600;
+  letter-spacing:0.10em;
+  text-transform:uppercase;
+  transition:background 0.12s,border-color 0.12s,color 0.12s;
+}
+.fl-update-action:hover:not(:disabled) {
+  background:rgba(255,152,67,0.18);
+  border-color:rgba(255,152,67,0.45);
+  color:var(--text);
+}
+.fl-update-action:disabled {
+  opacity:0.45;
+  cursor:default;
+}
 
 /* --- BUTTONS — glass style --- */
 .fl-btn {
@@ -1662,9 +1743,44 @@ label,
     </div>
     <div class="fl-title-block">
       <span class="fl-title">LaunchLab</span>
-      <span class="fl-title-sub">by DankeQT &middot; v 0.3.7</span>
+      <span class="fl-title-sub">by DankeQT &middot; v {{appVersion}}</span>
     </div>
     <div class="fl-topbar-actions">
+      <div class="fl-update-chip"
+           ng-if="updater.visible"
+           ng-class="{
+             'fl-update-chip--available': updater.updateAvailable && !updater.busy && !updater.error,
+             'fl-update-chip--busy': updater.busy || updater.checking,
+             'fl-update-chip--error': updater.error
+           }">
+        <span class="fl-update-dot"></span>
+        <div class="fl-update-copy">
+          <span class="fl-update-label"
+                ng-if="updater.updateAvailable && !updater.busy && !updater.error">
+            Update {{updater.latestVersion}}
+          </span>
+          <span class="fl-update-label"
+                ng-if="!updater.updateAvailable || updater.busy || updater.error">
+            {{ updater.checking ? 'Checking updates' : updater.progressText || 'Updater' }}
+          </span>
+          <span class="fl-update-meta"
+                ng-if="updater.updateAvailable && !updater.busy && !updater.error">
+            {{ updater.canAutoUpdate ? 'Ready to install' : 'Auto update unavailable' }}
+          </span>
+          <span class="fl-update-meta"
+                ng-if="(!updater.updateAvailable || updater.busy || updater.error) && updater.message">
+            {{updater.message}}
+          </span>
+        </div>
+        <button type="button"
+                class="fl-update-action"
+                ng-if="updater.updateAvailable && !updater.busy && !updater.error"
+                ng-click="installUpdate()"
+                ng-disabled="!updater.canAutoUpdate"
+                title="{{updater.canAutoUpdate ? 'Install latest LaunchLab release' : 'Auto update is disabled for unpacked/dev installs'}}">
+          Install
+        </button>
+      </div>
       <button type="button" class="fl-minimize-btn" ng-click="minimized=!minimized" title="Minimize"
         ng-bind="minimized ? '\u25b2' : '\u25bc'"></button>
       <label class="fl-unit-toggle" ng-click="toggleUnit()">
