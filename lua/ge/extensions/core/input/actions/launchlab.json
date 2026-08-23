@@ -1,1 +1,17 @@
-{}
+{
+  "ll_transbrake": {
+    "cat": "vehicle",
+    "ctx": "vlua",
+    "onDown": "if extensions and extensions.launchlabCollector then extensions.launchlabCollector.setLLTBState(true) end",
+    "onUp": "if extensions and extensions.launchlabCollector then extensions.launchlabCollector.setLLTBState(false) end",
+    "title": "LaunchLab Transbrake",
+    "desc": "Hold for transbrake"
+  },
+  "ll_bump": {
+    "cat": "vehicle",
+    "ctx": "ge",
+    "onDown": "extensions.launchlab.ll_bump(1)",
+    "title": "LaunchLab Bump",
+    "desc": "Momentarily release transbrake for staging"
+  }
+}

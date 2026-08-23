@@ -6,10 +6,13 @@ local activeVehId = -1
 local syncTimer = 0
 local forceResync = true
 local runtimeHeartbeatTimer = math.huge
+local runtimeReloadGraceTimer = 0
 
 local RUNTIME_HEARTBEAT_TIMEOUT = 0.5
 local RUNTIME_RESYNC_INTERVAL = 0.35
+local RUNTIME_RELOAD_GRACE = 0.75
 local needsHardResync = false
+local _configDirty = true
 
 local cfg = {
   enabled = true,
@@ -98,17 +101,20 @@ end
 local function pushUiState(reason)
   state.reason = reason or state.reason or "update"
   state.detectedTransmissionLabel = buildTransmissionLabel()
-  state.config = {
-    enabled = cfg.enabled,
-    transmissionType = cfg.transmissionType,
-    shift12RPM = cfg.shift12RPM,
-    shift23RPM = cfg.shift23RPM,
-    shift34RPM = cfg.shift34RPM,
-    shift45RPM = cfg.shift45RPM,
-    shift56RPM = cfg.shift56RPM,
-    minThrottlePct = cfg.minThrottlePct,
-    minShiftIntervalMs = cfg.minShiftIntervalMs
-  }
+  if _configDirty or state.config == nil then
+    state.config = {
+      enabled = cfg.enabled,
+      transmissionType = cfg.transmissionType,
+      shift12RPM = cfg.shift12RPM,
+      shift23RPM = cfg.shift23RPM,
+      shift34RPM = cfg.shift34RPM,
+      shift45RPM = cfg.shift45RPM,
+      shift56RPM = cfg.shift56RPM,
+      minThrottlePct = cfg.minThrottlePct,
+      minShiftIntervalMs = cfg.minShiftIntervalMs
+    }
+    _configDirty = false
+  end
   if guihooks and type(guihooks.trigger) == "function" then
     guihooks.trigger("DragAutoShifterState", state)
   end
@@ -128,6 +134,7 @@ local function sanitizeConfig(partial)
   if partial.shift56RPM ~= nil then cfg.shift56RPM = clamp(numOr(partial.shift56RPM, cfg.shift56RPM), 3000, 12000) end
   if partial.minThrottlePct ~= nil then cfg.minThrottlePct = clamp(numOr(partial.minThrottlePct, cfg.minThrottlePct), 0, 100) end
   if partial.minShiftIntervalMs ~= nil then cfg.minShiftIntervalMs = clamp(numOr(partial.minShiftIntervalMs, cfg.minShiftIntervalMs), 0, 2000) end
+  _configDirty = true
 end
 
 local function getPlayerVehicle()
@@ -139,6 +146,7 @@ local function syncRuntime(force)
   local veh = getPlayerVehicle()
   if not veh then
     runtimeHeartbeatTimer = math.huge
+    runtimeReloadGraceTimer = 0
     if state.connected or state.attachedVehId ~= nil then
       state.connected = false
       state.attachedVehId = nil
@@ -153,13 +161,15 @@ local function syncRuntime(force)
 
   activeVehId = vehId
   state.attachedVehId = vehId
-  state.connected = runtimeHeartbeatTimer < RUNTIME_HEARTBEAT_TIMEOUT
+  state.connected = runtimeHeartbeatTimer < RUNTIME_HEARTBEAT_TIMEOUT and runtimeReloadGraceTimer <= 0
 
   local cfgStr = toLua(cfg)
   local command
-  if needsHardResync or changedVeh then
-    -- Force unload + reload to guarantee a clean extension state after vehicle reset/part swap
+  if needsHardResync then
+    -- Only fall back to a hard reload when the vehicle runtime genuinely stopped responding.
     needsHardResync = false
+    runtimeHeartbeatTimer = 0
+    runtimeReloadGraceTimer = RUNTIME_RELOAD_GRACE
     command = string.format([[pcall(function() if extensions.launchlabShifterVeh then extensions.unload("launchlabShifterVeh") end extensions.load("launchlabShifterVeh") end) if extensions and extensions.launchlabShifterVeh and extensions.launchlabShifterVeh.setConfig then extensions.launchlabShifterVeh.setConfig(%s) end]], cfgStr)
   else
     command = string.format([[if extensions and extensions.load then if not extensions.launchlabShifterVeh then pcall(function() extensions.load("launchlabShifterVeh") end) end end if extensions and extensions.launchlabShifterVeh and extensions.launchlabShifterVeh.setConfig then extensions.launchlabShifterVeh.setConfig(%s) end]], cfgStr)
@@ -188,6 +198,8 @@ end
 function M.onDragAutoShifterState(data)
   if type(data) ~= "table" then return end
   runtimeHeartbeatTimer = 0
+  runtimeReloadGraceTimer = 0
+  needsHardResync = false
   for k, v in pairs(data) do
     state[k] = v
   end
@@ -207,8 +219,11 @@ function M.onUpdate(dt)
   local dtSafe = tonumber(dt) or 0
   syncTimer = syncTimer + dtSafe
   runtimeHeartbeatTimer = runtimeHeartbeatTimer + dtSafe
+  if runtimeReloadGraceTimer > 0 then
+    runtimeReloadGraceTimer = math.max(0, runtimeReloadGraceTimer - dtSafe)
+  end
 
-  if runtimeHeartbeatTimer >= RUNTIME_HEARTBEAT_TIMEOUT then
+  if runtimeReloadGraceTimer <= 0 and runtimeHeartbeatTimer >= RUNTIME_HEARTBEAT_TIMEOUT then
     state.connected = false
     forceResync = true
     needsHardResync = true
@@ -227,7 +242,8 @@ end
 
 function M.onVehicleActiveChanged(vehId)
   forceResync = true
-  runtimeHeartbeatTimer = math.huge
+  runtimeHeartbeatTimer = 0
+  runtimeReloadGraceTimer = RUNTIME_RELOAD_GRACE
   state.connected = false
   activeVehId = -1
   pushUiState("vehicle_changed")
@@ -239,8 +255,9 @@ function M.onVehicleSpawned(vehId)
   if not playerVeh then return end
   if playerVeh:getID() == vehId then
     forceResync = true
-    needsHardResync = true
-    runtimeHeartbeatTimer = math.huge
+    needsHardResync = false
+    runtimeHeartbeatTimer = 0
+    runtimeReloadGraceTimer = RUNTIME_RELOAD_GRACE
     activeVehId = -1
     -- Don't call syncRuntime immediately; let the VM settle first
   end
@@ -251,8 +268,9 @@ function M.onVehicleReset(vehId)
   if not playerVeh then return end
   if playerVeh:getID() == vehId then
     forceResync = true
-    needsHardResync = true
-    runtimeHeartbeatTimer = math.huge
+    needsHardResync = false
+    runtimeHeartbeatTimer = 0
+    runtimeReloadGraceTimer = RUNTIME_RELOAD_GRACE
     state.connected = false
     -- Don't call syncRuntime immediately; the VM is just being rebuilt
   end

@@ -177,6 +177,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (!s) return;
           if (s.tab)          $scope.tab              = s.tab;
           if (s.useMetric !== undefined) $scope.useMetric = !!s.useMetric;
+          if (s.bumpTime  !== undefined) $scope.llTB.bumpTime = +s.bumpTime;
           if (s.tuneSuperCat) $scope.tuneSuperCatActive = s.tuneSuperCat;
           if (s.logOptions) {
             var lo = s.logOptions;
@@ -235,11 +236,22 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
               overrideEnabled: c.overrideEnabled, diameterIn: c.diameterIn,
               stallTorqueRatio: c.stallTorqueRatio, couplingAVRatio: c.couplingAVRatio,
               converterStiffness: c.converterStiffness, fluidType: c.fluidType,
-              lockupClutchTorque: c.lockupClutchTorque, lockupClutchDampRatio: c.lockupClutchDampRatio
+              lockupClutchTorque: c.lockupClutchTorque, lockupClutchDampRatio: c.lockupClutchDampRatio,
+              presetKey: c.presetKey, presetLabel: c.presetLabel
             },
             ecu: {
-              overrideEnabled: e.overrideEnabled,
-              revLimiterRPM: e.revLimiterRPM
+              overrideEnabled:  e.overrideEnabled,
+              revLimiterRPM:    e.revLimiterRPM,
+              boostEnabled:     e.boostEnabled,
+              boostCurve:       e.boostCurve.slice(),
+              gearLimits:       e.gearLimits.slice(),
+              timingEnabled:    e.timingEnabled,
+              timingCurve:      e.timingCurve.slice(),
+              boostRetardCurve: e.boostRetardCurve.slice()
+            },
+            twoStep: {
+              enabled: $scope.twoStep.enabled,
+              launchRPM: $scope.twoStep.launchRPM,
             }
           };
           localStorage.setItem(_LS_VEH_KEY, JSON.stringify(store));
@@ -247,6 +259,16 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       }
       function _loadVehicleConfig(vehicleKey) {
         if (!vehicleKey) return;
+        // Clear engine data so the stall calc shows nothing until new car's data arrives
+        $scope.converter.engPeakNm  = 0;
+        $scope.converter.engPeakRPM = 0;
+        $scope.converter.engMaxRPM  = 0;
+        $scope.converter.engCurve   = [];
+        $scope.converter.dbgDiam         = null;
+        $scope.converter.dbgStiffness    = null;
+        $scope.converter.dbgFluidDensity = null;
+        $scope.converter.dbgKFC          = null;
+        $scope.converter.calc.currentStallRPM = null;
         var store = _readVehicleStore();
         if (!store[vehicleKey]) return; // unknown vehicle — keep defaults
         var v = store[vehicleKey];
@@ -266,6 +288,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (tc.recoveryRate   !== undefined) $scope.tc.recoveryRate   = +tc.recoveryRate;
           if (tc.attackRate     !== undefined) $scope.tc.attackRate     = +tc.attackRate;
           if (tc.atcMinThrottle !== undefined) $scope.tc.atcMinThrottle = +tc.atcMinThrottle;
+        }
+        if (v.twoStep) {
+          var ts = v.twoStep;
+          if (ts.enabled      !== undefined) $scope.twoStep.enabled      = !!ts.enabled;
+          if (ts.launchRPM   !== undefined) $scope.twoStep.launchRPM   = +ts.launchRPM;
         }
         if (v.shifter) {
           var sh = v.shifter;
@@ -288,11 +315,38 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (cv.fluidType             !== undefined) $scope.converter.fluidType             = cv.fluidType;
           if (cv.lockupClutchTorque    !== undefined) $scope.converter.lockupClutchTorque    = +cv.lockupClutchTorque;
           if (cv.lockupClutchDampRatio !== undefined) $scope.converter.lockupClutchDampRatio = +cv.lockupClutchDampRatio;
+          if (cv.presetKey             !== undefined) $scope.converter.presetKey             = cv.presetKey;
+          if (cv.presetLabel           !== undefined) $scope.converter.presetLabel           = cv.presetLabel;
+          // Restore spec info card — merge _converterPresets (has diameter/brand/label) with _presetInfo (has stallRPM etc)
+          if (cv.presetKey) {
+            var _pi = (_presetInfo && _presetInfo[cv.presetKey]) || null;
+            var _cp = null;
+            if (_converterPresets) {
+              for (var _ci = 0; _ci < _converterPresets.length; _ci++) {
+                if (_converterPresets[_ci].key === cv.presetKey) { _cp = _converterPresets[_ci]; break; }
+              }
+            }
+            if (_pi && _cp) {
+              $scope.converter.presetInfo = Object.assign({}, _pi, { diameterIn: _cp.diameterIn, brand: _cp.brand, label: _cp.label });
+            } else if (_pi) {
+              $scope.converter.presetInfo = _pi;
+            }
+          }
         }
         if (v.ecu) {
           var ec = v.ecu;
           if (ec.overrideEnabled !== undefined) $scope.ecu.overrideEnabled = !!ec.overrideEnabled;
           if (ec.revLimiterRPM  !== undefined) $scope.ecu.revLimiterRPM  = +ec.revLimiterRPM;
+          if (ec.boostEnabled   !== undefined) $scope.ecu.boostEnabled    = !!ec.boostEnabled;
+          if (Array.isArray(ec.boostCurve) && ec.boostCurve.length === 6)
+            $scope.ecu.boostCurve = ec.boostCurve.map(Number);
+          if (Array.isArray(ec.gearLimits) && ec.gearLimits.length >= 2)
+            $scope.ecu.gearLimits = ec.gearLimits.map(Number);
+          if (ec.timingEnabled  !== undefined) $scope.ecu.timingEnabled   = !!ec.timingEnabled;
+          if (Array.isArray(ec.timingCurve) && ec.timingCurve.length === 6)
+            $scope.ecu.timingCurve = ec.timingCurve.map(Number);
+          if (Array.isArray(ec.boostRetardCurve) && ec.boostRetardCurve.length === 5)
+            $scope.ecu.boostRetardCurve = ec.boostRetardCurve.map(Number);
         }
       }
 
@@ -318,7 +372,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       // ─────────────────────────────────────────────
       // TUNING TAB
       // ─────────────────────────────────────────────
-      $scope.tuneGroups = [];
+      $scope.tuneGroups    = [];
+
       var _tuneOriginals  = {};   // name → vehicle-default value (first load)
       var _presetOriginals = null;  // name → value from last loaded preset (reset target)
       var _tunePending    = {};   // name → true if slider moved but not yet applied
@@ -686,15 +741,16 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (/SUSPENSION|WHEEL(?!IE)|CHASSI|AXLE|4.LINK/.test(h))                return 'suspension';
           return 'general';
         };
-        var _scOrder = ['engine', 'drivetrain', 'suspension', 'general', 'tc'];
+        var _scOrder = ['engine', 'drivetrain', 'suspension', 'general', 'tc', 'twostep'];
         var _scMeta  = {
           engine:     { label: 'Engine',     icon: '\u26A1' },  // ⚡
           drivetrain: { label: 'Drivetrain', icon: '\u25B2' },  // ▲
           suspension: { label: 'Suspension', icon: '\u25C6' },  // ◆
           general:    { label: 'General',    icon: '\u25C7' },  // ◇
-          tc:         { label: 'Traction',   icon: '\u25CE' }   // ◎
+          tc:         { label: 'Traction',   icon: '\u25CE' },  // ◎
+          twostep:    { label: '2-Step',     icon: '\u25BC' }   // ▼
         };
-        var scMap = { engine: [], drivetrain: [], suspension: [], general: [], tc: [] };
+        var scMap = { engine: [], drivetrain: [], suspension: [], general: [], tc: [], twostep: [] };
         for (var si = 0; si < groups.length; si++) {
           scMap[_groupSuperCat(groups[si])].push(groups[si]);
         }
@@ -1058,7 +1114,8 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         { id: 'drivetrain', label: 'Drivetrain', icon: '\u25B2', groups: [] },
         { id: 'suspension', label: 'Suspension', icon: '\u25C6', groups: [] },
         { id: 'general',    label: 'General',    icon: '\u25C7', groups: [] },
-        { id: 'tc',         label: 'Traction',   icon: '\u25CE', groups: [] }
+        { id: 'tc',         label: 'Traction',   icon: '\u25CE', groups: [] },
+        { id: 'twostep',    label: '2-Step',     icon: '\u25BC', groups: [] }
       ];
 
       // Returns true if tv.val differs from the last loaded preset (or default if no preset)
@@ -1839,10 +1896,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           var vehicleChanged = d.vehicleKey && d.vehicleKey !== _activeVehicleKey;
           if (vehicleChanged) {
             _activeVehicleKey = d.vehicleKey;
-            _loadVehicleConfig(_activeVehicleKey);
-            _sendTCConfig();
-            _applyShifterConfig();
-            // Reset converter so hasConverter shows null until new vehicle responds
+            // Reset live telemetry/display state first
             $scope.converter.hasConverter = null;
             $scope.converter.slipRPM     = 0;
             $scope.converter.speedRatio  = 0;
@@ -1851,15 +1905,22 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             $scope.converter.presetInfo  = null;
             $scope.converter.presetKey   = '';
             $scope.converter.presetLabel = '';
-            bngApi.engineLua('extensions.launchlab.requestConverterState()');
-            if ($scope.converter.overrideEnabled) { _applyConverterConfig(); }
-            // Reset ECU so hasEngine shows null until new vehicle responds
             $scope.ecu.hasEngine        = null;
             $scope.ecu.origMaxRPM       = 0;
             $scope.ecu.origMaxTorqueNm  = 0;
             $scope.ecu.idleRPM          = 0;
+            // NOW load saved config — overwrites defaults with persisted values
+            _loadVehicleConfig(_activeVehicleKey);
+            _sendTCConfig();
+            _sendTwoStepConfig();
+            _applyShifterConfig();
+            bngApi.engineLua('extensions.launchlab.requestConverterState()');
+            if ($scope.converter.overrideEnabled) { _applyConverterConfig(); }
+            $scope.ecu.hasTurbo     = null;
             bngApi.engineLua('extensions.launchlab.requestEcuState()');
             if ($scope.ecu.overrideEnabled) { _applyEcuConfig(); }
+            if ($scope.ecu.boostEnabled)    { _applyBoostCurve(); }
+            if ($scope.ecu.timingEnabled)   { _applyTimingCurve(); }
             // Clear tuning state so the new vehicle's vars are built fresh
             $scope.tuneGroups    = [];
             _tuneOriginals       = {};
@@ -1915,6 +1976,41 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             if (cv.slipRPM     !== undefined) $scope.converter.slipRPM     = cv.slipRPM     || 0;
             if (cv.lockupRatio !== undefined) $scope.converter.lockupRatio = cv.lockupRatio || 0;
             if (cv.efficiency  !== undefined) $scope.converter.efficiency  = cv.efficiency  || 0;
+            // Store actual device params so stall calc uses real factory values when override is OFF
+            if (cv.converterDiameter  > 0)  $scope.converter.dbgDiam         = cv.converterDiameter;
+            if (cv.converterStiffness > 0)  $scope.converter.dbgStiffness    = cv.converterStiffness;
+            if (cv.fluidDensity       > 0)  $scope.converter.dbgFluidDensity = cv.fluidDensity;
+            if (cv.kFactorCoef        > 0)  $scope.converter.dbgKFC          = cv.kFactorCoef;
+            var converterCalcDirty = false;
+            // Engine peak data inlined in every live packet — keep this live so
+            // the analysis follows the current engine state, not just the first packet.
+            if (cv.engPeakNm && cv.engPeakNm > 0) {
+              if ($scope.converter.engPeakNm !== cv.engPeakNm
+                || $scope.converter.engPeakRPM !== (cv.engPeakRPM || 0)
+                || $scope.converter.engMaxRPM !== (cv.engMaxRPM || 0)) {
+                converterCalcDirty = true;
+              }
+              $scope.converter.engPeakNm  = cv.engPeakNm;
+              $scope.converter.engPeakRPM = cv.engPeakRPM || 0;
+              $scope.converter.engMaxRPM  = cv.engMaxRPM  || 0;
+            }
+            // Engine torque curve (sent periodically — kept for chart and curve-based calc)
+            if (cv.engineData) {
+              var ed = cv.engineData;
+              if (ed.maxRPM > 0) $scope.converter.engMaxRPM = ed.maxRPM;
+              if (ed.curve && ed.curve.length > 0) {
+                var pts = ed.curve.split(',');
+                var arr = [];
+                for (var pi = 0; pi + 1 < pts.length; pi += 2) {
+                  arr.push({ rpm: +pts[pi], nm: +pts[pi+1] });
+                }
+                $scope.converter.engCurve = arr;
+                converterCalcDirty = converterCalcDirty || arr.length >= 4;
+              }
+            }
+            if (converterCalcDirty && $scope.converter.engPeakNm > 0) {
+              _updateStallCalc();
+            }
           }
           // ECU live state piggybacked on the main packet
           if (d.ecu) {
@@ -1924,6 +2020,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             if (ec.origMaxTorqueNm    !== undefined) $scope.ecu.origMaxTorqueNm   = ec.origMaxTorqueNm   || 0;
             if (ec.idleRPM            !== undefined) $scope.ecu.idleRPM           = ec.idleRPM           || 0;
             if (ec.currentRevLimiterRPM !== undefined) $scope.ecu.currentRevLimiterRPM = ec.currentRevLimiterRPM || 0;
+            if (ec.hasTurbo           !== undefined) $scope.ecu.hasTurbo          = ec.hasTurbo;
+            if (ec.stockBoostPsi      !== undefined) {
+              $scope.ecu.stockBoostPsi = ec.stockBoostPsi || 0;
+              $scope.ecu.boostMaxPsi   = Math.max(25, Math.ceil((ec.stockBoostPsi || 0) * 2));
+            }
           }
           // Restore persisted settings after Lua reload (sent once via savedSettings)
           if (d.savedSettings) {
@@ -1939,9 +2040,13 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             // Ensure activeVehicleKey is set even if vehicleChanged block hasn't fired yet
             if (!_activeVehicleKey && d.vehicleKey) _activeVehicleKey = d.vehicleKey;
             _loadVehicleConfig(_activeVehicleKey);
+            _sendTCConfig();
+            _sendTwoStepConfig();
             _applyShifterConfig();
             if ($scope.converter.overrideEnabled) { _applyConverterConfig(); }
             if ($scope.ecu.overrideEnabled) { _applyEcuConfig(); }
+            if ($scope.ecu.boostEnabled)    { _applyBoostCurve(); }
+            if ($scope.ecu.timingEnabled)   { _applyTimingCurve(); }
             _lsSave();
           }
         });
@@ -2039,6 +2144,65 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         err:         null,
       };
 
+      // ── Two-step launch control ────────────────────────────────────────────
+      $scope.twoStep = {
+        // Config
+        enabled:      true,
+        launchRPM:    4500,
+        // Live telemetry (from onLaunchlabTwoStepState)
+        engaged:  false,   // transbrake+WOT condition active
+        active:   false,   // currently cutting throttle
+        rpmNow:   0,
+        cutPct:   0,
+      };
+
+      var _sendTwoStepConfig = function() {
+        var ts = $scope.twoStep;
+        var cfg = {
+          enabled:     ts.enabled,
+          launchRPM:   ts.launchRPM,
+        };
+        bngApi.engineLua(
+          'extensions.launchlab.setTwoStepConfig(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+        _saveVehicleConfig();
+        _lsSave();
+      };
+
+      $scope.applyTwoStepConfig = _sendTwoStepConfig;
+
+      $scope.toggleTwoStep = function() {
+        $scope.twoStep.enabled = !$scope.twoStep.enabled;
+        _sendTwoStepConfig();
+      };
+
+      $scope.$on('onLaunchlabTwoStepState', function(evt, data) {
+        if (!data) return;
+        if (data.enabled  !== undefined) $scope.twoStep.enabled  = !!data.enabled;
+        if (data.engaged  !== undefined) $scope.twoStep.engaged  = !!data.engaged;
+        if (data.active   !== undefined) $scope.twoStep.active   = !!data.active;
+        if (data.rpmNow   !== undefined) $scope.twoStep.rpmNow   = +data.rpmNow;
+        if (data.cutPct   !== undefined) $scope.twoStep.cutPct   = +data.cutPct;
+        if (data.launchRPM !== undefined) $scope.twoStep.launchRPM = +data.launchRPM;
+      });
+
+      // ── LaunchLab Transbrake ──────────────────────────────────────
+      $scope.llTB = { active: false, bumping: false, bumpTime: 0.1 };
+      $scope.$on('onLaunchlabLLTBState', function(evt, data) {
+        if (!data) return;
+        if (data.active   !== undefined) $scope.llTB.active   = !!data.active;
+        if (data.bumping  !== undefined) $scope.llTB.bumping  = !!data.bumping;
+      });
+      $scope.applyBumpTime = function() {
+        var t = parseFloat($scope.llTB.bumpTime);
+        if (isNaN(t)) return;
+        t = Math.max(0.02, Math.min(1.0, t));
+        $scope.llTB.bumpTime = t;
+        try { bngApi.engineLua('extensions.launchlab.setLLTBBumpTime(' + t + ')'); } catch(e) {}
+      };
+
+
       var _sendTCConfig = function() {
         var t = $scope.tc;
         var cfg = {
@@ -2061,6 +2225,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           'extensions.launchlab.setTractionConfig(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
+        _saveVehicleConfig();
         _lsSave();
       };
 
@@ -2088,6 +2253,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           'extensions.launchlab.setTractionConfig(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
+        _saveVehicleConfig();
         _lsSave();
       };
       $scope.applyTCTuning = _sendTCTuning;
@@ -2095,26 +2261,39 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $scope.openDropdown = null;
 
       // ─────────────────────────────────────────────
-      // ECU TUNING
+      // ECU TUNING  (FuelTech-style)
       // ─────────────────────────────────────────────
+      var ECU_CURVE_RPMS   = [1000, 2000, 3000, 4500, 6000, 7500];
+      var ECU_RETARD_PSIS  = [0, 5, 10, 15, 20];  // PSI breakpoints for boost-retard table
+
       $scope.ecu = {
-        // Config (bound to UI sliders)
+        // Rev-limiter override
         overrideEnabled: false,
-        revLimiterRPM:   7500,   // fallback; overwritten when engine state arrives
-        // Live state (from onLaunchlabEcuState / LaunchLabUpdate payload.ecu)
-        hasEngine:              null,   // null=unknown, true/false
+        revLimiterRPM:   7500,
+        // Live state
+        hasEngine:              null,
         origMaxRPM:             0,
         origMaxTorqueNm:        0,
         idleRPM:                0,
         currentRevLimiterRPM:   0,
+        // Boost target curve
+        hasTurbo:     null,
+        boostEnabled: false,
+        boostCurve:   [3, 8, 15, 18, 20, 20],   // PSI gauge at each RPM breakpoint
+        boostMaxPsi:  25,
+        stockBoostPsi: 0,
+        // Per-gear boost limits (FuelTech "Boost by Gear") — % of target curve
+        gearLimits:   [60, 85],   // [Gear1%, Gear2%]   Gear3+ = 100%
+        // Spark advance table — degrees offset from stock (0=stock, +10=advance, -10=retard)
+        timingEnabled: false,
+        timingCurve:   [0, 3, 5, 4, 2, -2],
+        // Boost-based timing retard (FuelTech style) — degrees retard at each PSI breakpoint
+        boostRetardCurve: [0, 3, 6, 10, 14],
       };
 
       var _applyEcuConfig = function() {
         var e = $scope.ecu;
-        var cfg = {
-          enabled:       !!e.overrideEnabled,
-          revLimiterRPM: +e.revLimiterRPM,
-        };
+        var cfg = { enabled: !!e.overrideEnabled, revLimiterRPM: +e.revLimiterRPM };
         bngApi.engineLua(
           'extensions.launchlab.applyEcuTiming(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
@@ -2123,7 +2302,70 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       };
       $scope.applyEcuConfig = _applyEcuConfig;
 
-      // When ECU state arrives direct via guihook (e.g. on extension load)
+      var _applyBoostCurve = function() {
+        var e = $scope.ecu;
+        var cfg = {
+          enabled:    !!e.boostEnabled,
+          points:     ECU_CURVE_RPMS.map(function(rpm, i) { return [rpm, +(e.boostCurve[i] || 0)]; }),
+          gearLimits: e.gearLimits.slice()   // [Gear1%, Gear2%]
+        };
+        bngApi.engineLua(
+          'extensions.launchlab.applyEcuBoost(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+        _saveVehicleConfig();
+      };
+      $scope.applyBoostCurve = _applyBoostCurve;
+
+      var _applyTimingCurve = function() {
+        var e = $scope.ecu;
+        // Degrees offset → coef: 0° = 1.0, +10° = 1.2, -10° = 0.8  (±10° = ±20% coef)
+        var cfg = {
+          enabled:     !!e.timingEnabled,
+          points:      ECU_CURVE_RPMS.map(function(rpm, i) {
+            return [rpm, 1.0 + (+(e.timingCurve[i] || 0)) * 0.02];
+          }),
+          // Boost retard: [[psi, retardCoef],...] — subtracted from base coef
+          boostRetard: ECU_RETARD_PSIS.map(function(psi, i) {
+            return [psi, (+(e.boostRetardCurve[i] || 0)) * 0.02];
+          })
+        };
+        bngApi.engineLua(
+          'extensions.launchlab.applyEcuIgnition(\'' +
+          JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
+        );
+        _saveVehicleConfig();
+      };
+      $scope.applyTimingCurve = _applyTimingCurve;
+
+      // SVG polyline — boost target (PSI)
+      $scope.boostPolyline = function() {
+        var e = $scope.ecu, n = ECU_CURVE_RPMS.length, max = e.boostMaxPsi || 25;
+        return e.boostCurve.map(function(psi, i) {
+          return ((i / (n-1)) * 100).toFixed(1) + ',' +
+                 (74 - (Math.min(Math.max(+psi||0, 0), max) / max) * 60).toFixed(1);
+        }).join(' ');
+      };
+
+      // SVG polyline — spark advance (degrees, range -10 to +10)
+      $scope.timingPolyline = function() {
+        var e = $scope.ecu, n = ECU_CURVE_RPMS.length;
+        return e.timingCurve.map(function(deg, i) {
+          // y: -10° → bottom (74), 0° → middle (44), +10° → top (14)
+          var y = 74 - ((Math.min(Math.max(+deg||0, -10), 10) + 10) / 20) * 60;
+          return ((i / (n-1)) * 100).toFixed(1) + ',' + y.toFixed(1);
+        }).join(' ');
+      };
+
+      // SVG polyline — boost retard curve (0-20°, 5 breakpoints at ECU_RETARD_PSIS)
+      $scope.boostRetardPolyline = function() {
+        var e = $scope.ecu, n = ECU_RETARD_PSIS.length;
+        return e.boostRetardCurve.map(function(deg, i) {
+          var y = 74 - (Math.min(Math.max(+deg||0, 0), 20) / 20) * 60;
+          return ((i / (n-1)) * 100).toFixed(1) + ',' + y.toFixed(1);
+        }).join(' ');
+      };
+
       var unListenEcu = $scope.$on('onLaunchlabEcuState', function(event, d) {
         if (!d) return;
         _commitScope(function() {
@@ -2132,7 +2374,11 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           if (d.origMaxTorqueNm    !== undefined) $scope.ecu.origMaxTorqueNm        = d.origMaxTorqueNm   || 0;
           if (d.idleRPM            !== undefined) $scope.ecu.idleRPM                = d.idleRPM           || 0;
           if (d.currentRevLimiterRPM !== undefined) $scope.ecu.currentRevLimiterRPM = d.currentRevLimiterRPM || 0;
-          // Seed the rev limiter slider from stock value on first load
+          if (d.hasTurbo           !== undefined) $scope.ecu.hasTurbo               = d.hasTurbo;
+          if (d.stockBoostPsi      !== undefined) {
+            $scope.ecu.stockBoostPsi = d.stockBoostPsi || 0;
+            $scope.ecu.boostMaxPsi   = Math.max(25, Math.ceil((d.stockBoostPsi || 0) * 2));
+          }
           if (d.reason === 'loaded' && d.origMaxRPM > 0 && !$scope.ecu.overrideEnabled) {
             $scope.ecu.revLimiterRPM = d.origMaxRPM;
           }
@@ -2163,6 +2409,35 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         slipRPM:        0,
         lockupRatio:    0,
         efficiency:     0,
+
+        // Engine torque curve
+        engPeakNm:      0,
+        engPeakRPM:     0,
+        engMaxRPM:      0,
+        engCurve:       [],
+        // Stall calculator results
+        calc: {
+          currentStallRPM:  null,   // estimated stall with current converter
+          targetRPM:        null,   // reference target = engPeakRPM
+          referenceRPM:     null,
+          referenceDeltaRPM:null,
+          peakTorqueRPM:    null,
+          neededDiamIn:     null,   // diameter needed to hit target
+          neededDiamMm:     null,
+          stallRating:      null,   // 'low' | 'good' | 'high'
+          targetTorqueNm:   null,   // engine torque at peakRPM
+          torqueMultNm:     null,   // torque at transmission input at launch
+          engHp:            null,   // estimated horsepower
+          brakeGuideMinRPM: null,
+          brakeGuideMaxRPM: null,
+          recRatioMin:      null,   // recommended stallTorqueRatio min
+          recRatioMax:      null,
+          recStifMin:       null,   // recommended converterStiffness min
+          recStifMax:       null,
+          top3:             [],     // [{key, label, diamIn, score, stallRPM}]
+          closestPreset:    null,   // key of best matching preset
+          closestLabel:     null,
+        },
       };
 
       var _fluidPresets = {
@@ -2313,6 +2588,182 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         'ptc_triple_disc_9':            { stallRPM: '3200-3800', stallRPMMax: 3800,  hpRating: 'up to 1800 HP',  lockupType: 'Triple-disc Lockup',  application: '4L80E / 4L85E',                     category: 'Race'         },
       };
 
+      // ─── Stall Calculator ─────────────────────────────────────────────────────
+      // BeamNG stall physics (torqueConverter.lua):
+      //   Converter absorbs:  T_abs = kFstall × kFC × ω²
+      //   kFstall (avRatio=0) = 0.004 × stiffness / (1 + stiffness)
+      //   kFC = fluidDensity × D^5    (D in metres)
+      //   Stall condition:    T_engine(stallRPM) = T_abs(stallRPM)
+      //   → Engine settles at the RPM where its torque equals converter demand.
+      //
+      // _calcStallFromCurve: walks the engine torque curve and finds the exact
+      // RPM where converter demand crosses engine torque (linearly interpolated).
+      // Converter demand is a parabola rising with ω²; engine torque rises then
+      // falls — first crossing going upward is the stall point.
+      // Returns null when the converter is so loose it never stalls before redline.
+      var _calcStallFromCurve = function(curve, kFstall, kFC) {
+        if (!curve || curve.length < 2 || kFstall <= 0 || kFC <= 0) return null;
+        for (var i = 1; i < curve.length; i++) {
+          var rpm1    = curve[i].rpm,     tq1 = curve[i].nm;
+          var om1     = rpm1 * Math.PI / 30;
+          var demand1 = kFstall * kFC * om1 * om1;
+          if (demand1 >= tq1) {
+            // Interpolate between i-1 and i
+            var rpm0    = curve[i - 1].rpm, tq0 = curve[i - 1].nm;
+            var om0     = rpm0 * Math.PI / 30;
+            var demand0 = kFstall * kFC * om0 * om0;
+            // Guard: if demand already exceeded tq at i-1, stall is at or before rpm0
+            if (demand0 >= tq0) return Math.round(rpm0);
+            // Solve: tq0 + dTq*t = demand0 + dDemand*t  →  t = (demand0-tq0) / (dTq-dDemand)
+            var dTq   = tq1 - tq0;
+            var dDem  = demand1 - demand0;
+            var denom = dTq - dDem;
+            if (Math.abs(denom) < 1e-9) return Math.round(rpm0);
+            var t = (demand0 - tq0) / denom;
+            if (t < 0) t = 0; if (t > 1) t = 1; // clamp to segment
+            return Math.round(rpm0 + t * (rpm1 - rpm0));
+          }
+        }
+        return null; // converter too loose — stall beyond redline
+      };
+
+      var _updateStallCalc = function() {
+        var c    = $scope.converter;
+        var calc = c.calc;
+        // Compute kFC from the converter parameters.
+        // When override is ON:  compute from user-set diameter + fluid type.
+        // When override is OFF: use dbgKFC (= dev.kFactorCoef from packet) which
+        //   is exact for ALL converter types (standard, GCBG, GCBS, GCDV) without
+        //   needing to know the effective diameter separately.
+        var diamM, stif, density;
+        if (c.overrideEnabled) {
+          diamM   = (+c.diameterIn || 0) * 0.0254;
+          stif    = +c.converterStiffness || 10;
+          density = _fluidPresets[c.fluidType] || 855;
+        } else {
+          // dbgDiam is in metres (sent directly from dev.converterDiameter in Lua)
+          diamM   = (c.dbgDiam && c.dbgDiam > 0) ? c.dbgDiam : (+c.diameterIn || 0) * 0.0254;
+          stif    = (c.dbgStiffness != null && c.dbgStiffness > 0) ? c.dbgStiffness : (+c.converterStiffness || 10);
+          // Use actual device fluid density (BeamNG hardcodes 844 unless we overrode it)
+          density = (c.dbgFluidDensity && c.dbgFluidDensity > 0) ? c.dbgFluidDensity : 844;
+        }
+        var peakNm  = c.engPeakNm;
+        var peakRPM = c.engPeakRPM;
+        // Use the torque curve if we have enough points (at least 4 samples)
+        var curve = (c.engCurve && c.engCurve.length >= 4) ? c.engCurve : null;
+        var kfc;
+        if (c.overrideEnabled) {
+          kfc = density * Math.pow(diamM, 5);
+        } else {
+          // Prefer the raw kFactorCoef the device reports — this is exact for all
+          // converter types (standard, GCBG, GCBS, GCDV) regardless of whether
+          // dev.converterDiameter is the nominal or effective diameter.
+          kfc = (c.dbgKFC && c.dbgKFC > 0) ? c.dbgKFC : density * Math.pow(diamM, 5);
+        }
+
+        if (diamM <= 0 || kfc <= 0 || peakNm <= 0) {
+          calc.currentStallRPM = null;
+          return;
+        }
+
+        var kFstall = 0.004 * stif / (1 + stif);
+
+        // ── Current converter stall RPM ────────────────────────────────────────
+        // Preferred: actual curve intersection. Fallback: peak-torque formula.
+        var stallRpm = _calcStallFromCurve(curve, kFstall, kfc);
+        if (stallRpm === null) {
+          stallRpm = Math.round(Math.sqrt(peakNm / (kFstall * kfc)) * 30 / Math.PI);
+        }
+        calc.currentStallRPM = stallRpm;
+        calc.curveUsed = (curve !== null);
+
+        // ── Target = peak torque RPM ───────────────────────────────────────────
+        var targetRPM = peakRPM > 0 ? peakRPM : stallRpm;
+        calc.targetRPM      = targetRPM;
+        calc.targetTorqueNm = Math.round(peakNm);
+
+        // Engine power estimate (hp)
+        calc.engHp = Math.round(peakNm * (peakRPM * Math.PI / 30) * 0.001341);
+
+        // ── Engine torque at targetRPM (from curve when available) ────────────
+        // Used for more accurate "needed diameter" calculation.
+        var tqAtTarget = peakNm;
+        if (curve) {
+          for (var ci = curve.length - 1; ci >= 0; ci--) {
+            if (curve[ci].rpm <= targetRPM) { tqAtTarget = curve[ci].nm; break; }
+          }
+        }
+        calc.targetTorqueNm    = Math.round(tqAtTarget);
+        calc.referenceRPM      = targetRPM;
+        calc.referenceDeltaRPM = stallRpm - targetRPM;
+        calc.peakTorqueRPM     = peakRPM || targetRPM;
+        if (peakRPM > 0) {
+          calc.brakeGuideMinRPM = Math.max(0, Math.round(peakRPM - 700));
+          calc.brakeGuideMaxRPM = Math.max(0, Math.round(peakRPM - 500));
+        } else {
+          calc.brakeGuideMinRPM = null;
+          calc.brakeGuideMaxRPM = null;
+        }
+        calc.engHp = Math.round(peakNm * ((peakRPM || targetRPM) * Math.PI / 30) * 0.001341);
+
+        // ── Needed diameter to stall at targetRPM (same stiffness) ────────────
+        // Solve: T(targetRPM) = kFstall × (ρ × D^5) × ωTarget²
+        //   → D = ((T / (kFstall × ωTarget²)) / ρ)^(1/5)
+        var omTarget  = targetRPM * Math.PI / 30;
+        var kfcNeeded = tqAtTarget / (kFstall * omTarget * omTarget);
+        var dNeeded   = Math.pow(kfcNeeded / density, 1 / 5);
+        calc.neededDiamIn = Math.round(dNeeded * 39.3701 * 10) / 10;
+        calc.neededDiamMm = Math.round(dNeeded * 1000);
+
+        // ── Torque at transmission input at launch ─────────────────────────────
+        calc.torqueMultNm = Math.round(tqAtTarget * (+c.stallTorqueRatio || 2));
+
+        // ── Rating ────────────────────────────────────────────────────────────
+        var ratio = calc.currentStallRPM / targetRPM;
+        if      (ratio < 0.80)  calc.stallRating = 'low';   // stall too low — too tight
+        else if (ratio <= 1.15) calc.stallRating = 'good';
+        else                    calc.stallRating = 'high';  // stall too high — too loose
+
+        // ── Recommended stallTorqueRatio (user CAN change this slider) ─────────
+        var hp = calc.engHp;
+        if      (hp < 300)  { calc.recRatioMin = 1.8; calc.recRatioMax = 2.1; }
+        else if (hp < 500)  { calc.recRatioMin = 2.0; calc.recRatioMax = 2.4; }
+        else if (hp < 800)  { calc.recRatioMin = 2.2; calc.recRatioMax = 2.7; }
+        else if (hp < 1200) { calc.recRatioMin = 2.5; calc.recRatioMax = 3.1; }
+        else                { calc.recRatioMin = 2.8; calc.recRatioMax = 3.5; }
+        calc.recRatioMin = null;
+        calc.recRatioMax = null;
+
+        // ── Top 3 presets ─────────────────────────────────────────────────────
+        // Ranked by absolute difference between each preset's estimated stall RPM
+        // and the target RPM — closest stall wins.
+        // For each preset: use actual torque curve intersection for accuracy.
+        var scored = [];
+        for (var pi = 0; pi < _converterPresets.length; pi++) {
+          var pr    = _converterPresets[pi];
+          var prDensity = _fluidPresets[pr.fluidType] || density;
+          var prKfc = prDensity * Math.pow(pr.diameterIn * 0.0254, 5);
+          var prKfs = 0.004 * pr.converterStiffness / (1 + pr.converterStiffness);
+          var prStall = _calcStallFromCurve(curve, prKfs, prKfc);
+          if (prStall === null) {
+            prStall = (prKfs > 0 && prKfc > 0) ? Math.round(Math.sqrt(peakNm / (prKfs * prKfc)) * 30 / Math.PI) : 0;
+          }
+          var delta = prStall - targetRPM;
+          scored.push({
+            key:     pr.key,
+            label:   pr.brand + ' — ' + pr.label,
+            diamIn:  pr.diameterIn,
+            stallRPM: prStall,
+            delta:   delta,     // negative = stalls below target, positive = above
+            ratio:   pr.stallTorqueRatio,
+          });
+        }
+        scored.sort(function(a, b) { return Math.abs(a.delta) - Math.abs(b.delta); });
+        calc.top3          = scored.slice(0, 3);
+        calc.closestPreset = scored[0] ? scored[0].key   : null;
+        calc.closestLabel  = scored[0] ? scored[0].label : null;
+      };
+
       var _applyConverterConfig = function() {
         var c = $scope.converter;
         var density = _fluidPresets[c.fluidType] || _fluidPresets['atf'];
@@ -2326,12 +2777,17 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           fluidDensity:          density,
           lockupClutchTorque:    +c.lockupClutchTorque,
           lockupClutchDampRatio: +c.lockupClutchDampRatio,
+          // Send JS-side engine peak so Lua setConfig can correctly size converterTorque
+          // even for modded engines that only store torque in torqueCurve (not torqueData).
+          engPeakNm:             +(c.engPeakNm || 0),
         };
         bngApi.engineLua(
           'extensions.launchlab.setConverterConfig(\'' +
           JSON.stringify(cfg).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')'
         );
         _saveVehicleConfig();
+        // Recompute stall immediately with new diameter/stiffness (don't wait for next packet)
+        if ($scope.converter.engPeakNm > 0) _updateStallCalc();
       };
       $scope.applyConverterConfig = _applyConverterConfig;
 
@@ -4953,8 +5409,9 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         'padding:6px 10px',
         'border-radius:4px',
         'box-shadow:0 4px 16px rgba(0,0,0,0.45)',
-        'white-space:pre',
+        'white-space:pre-wrap',
         'max-width:260px',
+        'word-break:break-word',
         'display:none'
       ].join(';');
       document.body.appendChild(_tipEl);

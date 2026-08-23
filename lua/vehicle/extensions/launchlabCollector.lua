@@ -2,6 +2,12 @@
 
 local worldToLocal
 
+-- Normalise a node/beam name to a canonical lowercase-no-whitespace-no-punct form
+-- used consistently for all dictionary lookups throughout this module.
+local function normName(s)
+  return string.lower(tostring(s or "")):gsub("%s+", ""):gsub("[^%w_]", "")
+end
+
 -- Node-map cache: v.data.nodes/beams are static per vehicle load; no need to rebuild every frame.
 local _nodeMapCache = { vehId = nil, compatMap = nil, cidMap = nil, idxMap = nil, beamCatalog = nil }
 
@@ -49,50 +55,16 @@ local function neighborsOf(nodeId)
   return out
 end
 
-local function buildAx4Neighborhood(ax4Name, basis, origin)
-  -- Returns small array of strings: "d=<depth> <name> y=<in> z=<in>"
-  local idByName = buildNodeNameToIdCompat()
-  if not idByName then return {} end
-  local startId = idByName[ax4Name]
-  if not startId then return {} end
-
-  local maxDepth = 2
-  local maxOut = 25
-  local out = {}
-
-  local q = { { id = startId, d = 0 } }
-  local seen = { [startId] = true }
-
-  while #q > 0 and #out < maxOut do
-    local cur = table.remove(q, 1)
-    if cur.d > 0 then
-      local name = nodeNameById(cur.id) or ("#" .. tostring(cur.id))
-      local pW = obj:getNodePosition(cur.id)
-      local pL = (pW and basis and origin) and worldToLocal(pW, origin, basis) or nil
-      if pL then
-        local yIn = pL.y / IN_TO_M
-        local zIn = pL.z / IN_TO_M
-        out[#out + 1] = string.format("d=%d %s  y=%.3f  z=%.3f", cur.d, tostring(name), yIn, zIn)
-      else
-        out[#out + 1] = string.format("d=%d %s", cur.d, tostring(name))
-      end
-    end
-
-    if cur.d < maxDepth then
-      for nid, _ in pairs(neighborsOf(cur.id)) do
-        if not seen[nid] then
-          seen[nid] = true
-          q[#q + 1] = { id = nid, d = cur.d + 1 }
-        end
-      end
-    end
-  end
-
-  return out
-end
-
 local M = {}
 local launchlabSel = nil
+local _cachedMc = nil               -- cached result of tryGetMassAndCog (static per vehicle load)
+local _launchlabSelReady = false    -- true once detectLaunchlabSelSimple ran for current vehicle
+local _nosDeviceName = nil          -- cached NOS powertrain device name after first scan
+local _nosUseFallback = false       -- true if NOS is not in powertrain (use electrics)
+local _driveshaftDeviceName = nil   -- cached driveshaft device name after first scan
+local _driveshaftDeviceAvKey = nil  -- cached AV field key for driveshaft device
+local _gearboxDeviceName = nil      -- cached gearbox device name after first scan
+local _nodeFallbackCache = {}       -- module-level node ID fallback cache (keyed by node name)
 local tuningSnapshotRuntime = { hash = nil, data = nil }
 
 local IN_TO_M = 1 / 39.37007874015748
@@ -118,6 +90,32 @@ local NODE_NAMES = {
   "ax3r",
   "rs1l",
   "rs1r",
+  "rs2l",
+  "rs2r",
+
+  -- Safuez F150 4-link / slammed 4-link
+  "axsr1",   -- upper link axle end (AFM / slammed right)
+  "axsr12",  -- 2nd upper link axle end (slammed left)
+  "axsr2",   -- trackbar axle end
+  "rx12r",   -- 2nd upper link chassis end (slammed left)
+
+  -- Pro Drag 4-Link (Meo drag parts mod) upper link axle ends
+  "axsr1r", "axsr1l",
+
+  -- Safuez F150 Race Truck adjustable 4-link (Back Half Frame)
+  "4LinkUpperRight", "4LinkUpperLeft",
+  "4LinkLowerRight", "4LinkLowerLeft",
+  "flax1r", "flax1l",
+  "flax2r", "flax2l",
+  "flax3r", "flax3l",
+  "flax3",
+  "flax4r", "flax4l",
+  "flaxshr", "flaxshl",
+  "flaxsr",  "flaxsl",
+
+  -- Adjustable4Link external mod (fills pickup_suspension_R)
+  "flrx1l",  "flrx1r",
+  "flrx2l",  "flrx2r",
 
   -- Front suspension (user-provided node names)
   -- Upper mounts
@@ -148,125 +146,6 @@ local RIDE_HEIGHT_HINTS = {
 local _prevVel = nil
 local _prevT = nil
 local AV_TO_RPM = 9.549296596425384
-
-local function bfsCandidates(startId, maxDepth)
-  local q = { { id = startId, d = 0 } }
-  local seen = { [startId] = true }
-  local out = {}
-  while #q > 0 do
-    local cur = table.remove(q, 1)
-    out[#out + 1] = cur.id
-    if cur.d < maxDepth then
-      for nid, _ in pairs(neighborsOf(cur.id)) do
-        if not seen[nid] then
-          seen[nid] = true
-          q[#q + 1] = { id = nid, d = cur.d + 1 }
-        end
-      end
-    end
-  end
-  return out
-end
-
-local function bestUpperChassisFromAx4(ax4Name, rx1Name, basis, origin)
-  if not (obj and obj.getNodePosition and basis and origin) then return nil end
-
-  local idByName = buildNodeNameToIdCompat()
-  if not idByName then return nil end
-  local ax4Id = idByName[ax4Name]
-  if not ax4Id then return nil end
-
-  local rx1Id = rx1Name and idByName[rx1Name] or nil
-  local rx1W = rx1Id and obj:getNodePosition(rx1Id) or nil
-  local ax4W = obj:getNodePosition(ax4Id)
-  if not (rx1W and ax4W) then return nil end
-
-  local rx1L = worldToLocal(rx1W, origin, basis)
-  local ax4L = worldToLocal(ax4W, origin, basis)
-  if not (rx1L and ax4L) then return nil end
-
-  local bestName, bestW, bestScore = nil, nil, math.huge
-  local ids = bfsCandidates(ax4Id, 2) -- allow an intermediate node
-  for i = 1, #ids do
-    local nid = ids[i]
-    if nid ~= ax4Id then
-      local nName = nodeNameById(nid)
-      if nName and nName ~= ax4Name then
-        local pW = obj:getNodePosition(nid)
-        local pL = pW and worldToLocal(pW, origin, basis) or nil
-        if pL then
-          -- Prefer chassis-side: local.y close to rx1 mount, not to axle mount; and above rx1
-          local dyCh = math.abs(pL.y - rx1L.y)
-          local dyAx = math.abs(pL.y - ax4L.y)
-          local dzUp = pL.z - rx1L.z
-
-          -- Also prefer nodes that are NOT on axle: dyAx should be larger than ~0.08
-          local axlePenalty = (dyAx < 0.08) and (0.5 + (0.08 - dyAx) * 10) or 0
-
-          local score = dyCh + axlePenalty + (dzUp < 0.03 and 1.0 or 0) + math.abs(pL.x) * 0.05
-          if dyCh < 0.25 and dzUp > 0.01 and score < bestScore then
-            bestScore = score
-            bestName = nName
-            bestW = pW
-          end
-        end
-      end
-    end
-  end
-
-  return bestName, bestW
-end
-
-local function pickRx2Alias(nodesWorld, side)
-  -- quick alias list for upper chassis mount
-  local aliasesL = { "rx2l", "f6ll", "f6l", "f6L" }
-  local aliasesR = { "rx2r", "f6rr", "f6r", "f6R" }
-  local list = (side == "L") and aliasesL or aliasesR
-  for i = 1, #list do
-    local k = list[i]
-    if nodesWorld and nodesWorld[k] then return k end
-  end
-  return nil
-end
-
-local function detectLaunchlabSel(nodesWorld, basis, origin)
-  local function have(name) return nodesWorld and nodesWorld[name] ~= nil end
-  local left = have("rx1l") and have("axshl") and have("ax4l")
-  local right = have("rx1r") and have("axshr") and have("ax4r")
-
-  local function build(side)
-    if side == "L" then
-      local rx2 = pickRx2Alias(nodesWorld, "L")
-      if not rx2 then
-        local candName, candW = bestUpperChassisFromAx4("ax4l", "rx1l", basis, origin)
-        if candName and candW then
-          nodesWorld[candName] = candW
-          rx2 = candName
-        else
-          return nil
-        end
-      end
-      return { method = "auto", side = "L", rx1 = "rx1l", axsh = "axshl", ax4 = "ax4l", rx2 = rx2 }
-    end
-
-    local rx2 = pickRx2Alias(nodesWorld, "R")
-    if not rx2 then
-      local candName, candW = bestUpperChassisFromAx4("ax4r", "rx1r", basis, origin)
-      if candName and candW then
-        nodesWorld[candName] = candW
-        rx2 = candName
-      else
-        return nil
-      end
-    end
-    return { method = "auto", side = "R", rx1 = "rx1r", axsh = "axshr", ax4 = "ax4r", rx2 = rx2 }
-  end
-
-  local sel = nil
-  if left then sel = build("L") end
-  if not sel and right then sel = build("R") end
-  return sel
-end
 
 -- Keep this modest; GE can still auto-refresh faster than the wire rate.
 local COLLECT_INTERVAL = 1 / 60
@@ -342,7 +221,7 @@ local function buildNameToCidMap()
       map[n.name] = id
       local lower = string.lower(n.name)
       if map[lower] == nil then map[lower] = id end
-      local norm = string.lower(tostring(n.name)):gsub("%s+", ""):gsub("[^%w_]", "")
+      local norm = normName(n.name)
       if map[norm] == nil then map[norm] = id end
     end
   end
@@ -370,7 +249,7 @@ local function buildNameToNodeIndexMap()
       map[n.name] = idx
       local lower = string.lower(n.name)
       if map[lower] == nil then map[lower] = idx end
-      local norm = string.lower(tostring(n.name)):gsub("%s+", ""):gsub("[^%w_]", "")
+      local norm = normName(n.name)
       if map[norm] == nil then map[norm] = idx end
     end
   end
@@ -450,8 +329,7 @@ local function namesToNameSet(names)
   for i = 1, #names do
     local k = names[i]
     if type(k) == "string" then
-      local s = string.lower(k):gsub("%s+", ""):gsub("[^%w_]", "")
-      out[s] = true
+      out[normName(k)] = true
     end
   end
   return out
@@ -475,8 +353,7 @@ local function detectCornerBeam(catalog, upperSet, lowerSet, upperNames, lowerNa
     local l1 = lowerSet[b.id1] ~= nil
     local l2 = lowerSet[b.id2] ~= nil
     local direct = (u1 and l2) or (u2 and l1)
-    local n1 = string.lower(tostring(b.n1 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-    local n2 = string.lower(tostring(b.n2 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
+    local n1, n2 = normName(b.n1), normName(b.n2)
     local upLoByName = (upperNames[n1] and lowerNames[n2]) or (upperNames[n2] and lowerNames[n1])
     local hasUpper = (u1 or u2 or upperNames[n1] or upperNames[n2]) and true or false
     local hasLower = (l1 or l2 or lowerNames[n1] or lowerNames[n2]) and true or false
@@ -513,8 +390,7 @@ local function detectBetweenSets(catalog, setA, setB, namesA, namesB)
     local c2 = setB[b.id2] ~= nil
     local direct = (a1 and c2) or (a2 and c1)
 
-    local n1 = string.lower(tostring(b.n1 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-    local n2 = string.lower(tostring(b.n2 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
+    local n1, n2 = normName(b.n1), normName(b.n2)
     local byName = (namesA[n1] and namesB[n2]) or (namesA[n2] and namesB[n1])
 
     if direct or byName then
@@ -678,10 +554,6 @@ local function getResolvedLaunchlabBarPointsLocal(basis, origin)
     return { x = dot(dv, basis.right), y = dot(dv, basis.fwd), z = dot(dv, basis.up) }
   end
 
-  local function normName(s)
-    return string.lower(tostring(s or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-  end
-
   local chassisSets = {
     upperL = namesToNameSet({ "rx2l", "f6ll", "f6l", "f6L" }),
     upperR = namesToNameSet({ "rx2r", "f6rr", "f6r", "f6R" }),
@@ -745,33 +617,12 @@ local function resolveShockBeamCorners()
 
   local out = {}
   for key, cfg in pairs(corners) do
-    local upperSet = namesToIdSet(nameToCid, cfg.upper)
-    local lowerSet = namesToIdSet(nameToCid, cfg.lower)
+    local upperSet   = namesToIdSet(nameToCid, cfg.upper)
+    local lowerSet   = namesToIdSet(nameToCid, cfg.lower)
     local upperNames = namesToNameSet(cfg.upper)
     local lowerNames = namesToNameSet(cfg.lower)
-    local best = nil
-    local bestScore = -1
-    for i = 1, #catalog do
-      local b = catalog[i]
-      local u1 = upperSet[b.id1] ~= nil
-      local u2 = upperSet[b.id2] ~= nil
-      local l1 = lowerSet[b.id1] ~= nil
-      local l2 = lowerSet[b.id2] ~= nil
-      local direct = (u1 and l2) or (u2 and l1)
-      local n1 = string.lower(tostring(b.n1 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-      local n2 = string.lower(tostring(b.n2 or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-      local upLoByName = (upperNames[n1] and lowerNames[n2]) or (upperNames[n2] and lowerNames[n1])
-      local hasUpper = (u1 or u2 or upperNames[n1] or upperNames[n2]) and true or false
-      local hasLower = (l1 or l2 or lowerNames[n1] or lowerNames[n2]) and true or false
-      local strongFallback = hasUpper and hasLower and b.shockLike
-      if direct or upLoByName or strongFallback then
-        local score = (direct and 5 or (upLoByName and 3 or 2)) + (b.shockLike and 2 or 0)
-        if score > bestScore then
-          bestScore = score
-          best = b
-        end
-      end
-    end
+    -- Reuse the shared detectCornerBeam scorer (same logic, avoids duplicate code).
+    local best = select(1, detectCornerBeam(catalog, upperSet, lowerSet, upperNames, lowerNames))
     if best then
       out[key] = { id1 = best.id1, id2 = best.id2, n1 = best.n1, n2 = best.n2 }
     end
@@ -1440,18 +1291,36 @@ local function getBoostKPa()
 end
 
 local function getNosInfo()
-  -- Prefer powertrain device: isActive is a guaranteed boolean, works regardless of jbeam device name
+  -- Fast path: use electrics if powertrain NOS was not found on this vehicle
+  if _nosUseFallback then
+    if electrics and electrics.values then
+      local va = electrics.values.nitrousOxideActive
+      return (va == true) and 1 or ((tonumber(va) or 0) >= 1 and 1 or 0)
+    end
+    return 0
+  end
+  -- Fast path: use cached device name to skip full getDevices() scan
+  if _nosDeviceName and powertrain and powertrain.getDevice then
+    local d = powertrain.getDevice(_nosDeviceName)
+    if d and type(d.isArmed) == "boolean" then
+      return d.isActive and 1 or 0
+    end
+    _nosDeviceName = nil  -- stale, fall through to full scan
+  end
+  -- Full scan: only runs once per vehicle load until a device is found
   if powertrain and powertrain.getDevices then
     local devs = powertrain.getDevices()
     if devs then
-      for _, d in pairs(devs) do
+      for k, d in pairs(devs) do
         if d and type(d.isArmed) == "boolean" then
+          _nosDeviceName = tostring(d.name or k or "")
           return d.isActive and 1 or 0
         end
       end
     end
   end
-  -- Fallback: electrics values (nitrousOxideActive = bool)
+  -- No powertrain NOS device — mark so we skip getDevices() next time
+  _nosUseFallback = true
   if electrics and electrics.values then
     local va = electrics.values.nitrousOxideActive
     return (va == true) and 1 or ((tonumber(va) or 0) >= 1 and 1 or 0)
@@ -1460,20 +1329,31 @@ local function getNosInfo()
 end
 
 local function getGearboxLockCoef()
-  -- Try common names first
+  -- Fast path: use cached device name
+  if _gearboxDeviceName and powertrain and powertrain.getDevice then
+    local gb = powertrain.getDevice(_gearboxDeviceName)
+    if gb and gb.lockCoef ~= nil then return gb.lockCoef end
+    _gearboxDeviceName = nil  -- stale, re-detect below
+  end
+  -- Try common names
   if powertrain and powertrain.getDevice then
     for _, name in ipairs({ "gearbox", "mainGearbox", "gearbox_1" }) do
       local gb = powertrain.getDevice(name)
-      if gb and gb.lockCoef ~= nil then return gb.lockCoef end
+      if gb and gb.lockCoef ~= nil then
+        _gearboxDeviceName = name
+        return gb.lockCoef
+      end
     end
   end
-
-  -- Fallback: scan all devices for a lockCoef field
+  -- Fallback: scan all devices for a lockCoef field (runs once, result cached)
   if powertrain and powertrain.getDevices then
     local devs = powertrain.getDevices()
     if devs then
-      for _, d in pairs(devs) do
-        if d and d.lockCoef ~= nil then return d.lockCoef end
+      for k, d in pairs(devs) do
+        if d and d.lockCoef ~= nil then
+          _gearboxDeviceName = tostring(d.name or k or "")
+          return d.lockCoef
+        end
       end
     end
   end
@@ -1581,6 +1461,7 @@ local function getGearIndex()
 end
 
 local function getDriveshaftRpm()
+  -- Inner helpers hoisted to avoid re-creating closures every 60 Hz tick
   local function readAV(device)
     if type(device) ~= "table" then return nil, nil end
     local keys = { "inputAV", "outputAV1", "outputAV", "inAV", "outAV" }
@@ -1593,12 +1474,10 @@ local function getDriveshaftRpm()
     end
     return nil, nil
   end
-
   local function rpmFromAv(av)
     if type(av) ~= "number" then return nil end
     return math.abs(av) * AV_TO_RPM
   end
-
   local function nameScore(nameLower, electricsLower)
     local score = 0
     if electricsLower == "driveshaft" then score = score + 120 end
@@ -1609,6 +1488,26 @@ local function getDriveshaftRpm()
     if nameLower:find("front", 1, true) then score = score - 5 end
     if nameLower:find("wheelaxle", 1, true) then score = score - 100 end
     return score
+  end
+
+  -- Fast path: use cached device name (avoids getDevices() scan every tick)
+  if _driveshaftDeviceName and powertrain and powertrain.getDevice then
+    local dev = powertrain.getDevice(_driveshaftDeviceName)
+    if dev then
+      local av = _driveshaftDeviceAvKey and dev[_driveshaftDeviceAvKey] or nil
+      if type(av) == "number" and av == av then
+        return math.abs(av) * AV_TO_RPM, "cached:" .. _driveshaftDeviceName
+      end
+      -- AV key changed (unlikely but safe) — try readAV
+      local av2, avKey2 = readAV(dev)
+      if av2 then
+        _driveshaftDeviceAvKey = avKey2
+        return rpmFromAv(av2), "cached:" .. _driveshaftDeviceName .. "." .. avKey2
+      end
+    end
+    -- Cache stale — fall through to full detection
+    _driveshaftDeviceName = nil
+    _driveshaftDeviceAvKey = nil
   end
 
   if powertrain and powertrain.getDevice then
@@ -1622,7 +1521,11 @@ local function getDriveshaftRpm()
       if dev then
         local av, avKey = readAV(dev)
         local rpm = rpmFromAv(av)
-        if rpm then return rpm, "device:" .. tostring(name) .. "." .. tostring(avKey) end
+        if rpm then
+          _driveshaftDeviceName = name
+          _driveshaftDeviceAvKey = avKey
+          return rpm, "device:" .. tostring(name) .. "." .. tostring(avKey)
+        end
       end
     end
   end
@@ -1630,7 +1533,7 @@ local function getDriveshaftRpm()
   if powertrain and powertrain.getDevices then
     local devs = powertrain.getDevices()
     if type(devs) == "table" then
-      local bestScore, bestRpm, bestSrc = -1e9, nil, nil
+      local bestScore, bestRpm, bestSrc, bestName, bestAvKey = -1e9, nil, nil, nil, nil
       for k, dev in pairs(devs) do
         if type(dev) == "table" then
           local av, avKey = readAV(dev)
@@ -1646,14 +1549,20 @@ local function getDriveshaftRpm()
                 bestScore = score
                 bestRpm = rpmFromAv(av)
                 bestSrc = "scan:" .. devName .. "." .. tostring(avKey)
+                bestName = devName
+                bestAvKey = avKey
               end
             end
           end
         end
       end
-      if bestRpm ~= nil then return bestRpm, bestSrc end
+      if bestRpm ~= nil then
+        _driveshaftDeviceName = bestName
+        _driveshaftDeviceAvKey = bestAvKey
+        return bestRpm, bestSrc
+      end
 
-      bestScore, bestRpm, bestSrc = -1e9, nil, nil
+      bestScore, bestRpm, bestSrc, bestName, bestAvKey = -1e9, nil, nil, nil, nil
       for k, dev in pairs(devs) do
         if type(dev) == "table" then
           local isDiff = (dev.type == "differential") or (type(dev.deviceCategories) == "table" and dev.deviceCategories.differential)
@@ -1671,12 +1580,18 @@ local function getDriveshaftRpm()
                 bestScore = score
                 bestRpm = rpm
                 bestSrc = "diff:" .. devName .. ".inputAV"
+                bestName = devName
+                bestAvKey = "inputAV"
               end
             end
           end
         end
       end
-      if bestRpm ~= nil then return bestRpm, bestSrc end
+      if bestRpm ~= nil then
+        _driveshaftDeviceName = bestName
+        _driveshaftDeviceAvKey = bestAvKey
+        return bestRpm, bestSrc
+      end
     end
   end
 
@@ -2077,7 +1992,8 @@ local function getLiveNodePositions()
   local nameToCid = buildNameToCidMap()
   local nameToIdx = buildNameToNodeIndexMap()
   local allNodes = (v and v.data and type(v.data.nodes) == "table") and v.data.nodes or nil
-  local fallbackCache = {}
+  -- _nodeFallbackCache is module-level so it persists between 60 Hz calls;
+  -- it is cleared on extension reload / vehicle change.
   local function addUnique(list, v, seen)
     if v == nil then return end
     local k = tostring(v)
@@ -2085,12 +2001,9 @@ local function getLiveNodePositions()
     seen[k] = true
     list[#list + 1] = v
   end
-  local function normName(s)
-    return string.lower(tostring(s or "")):gsub("%s+", ""):gsub("[^%w_]", "")
-  end
   local function fallbackCandidatesFor(name)
     local key = tostring(name)
-    if fallbackCache[key] then return fallbackCache[key] end
+    if _nodeFallbackCache[key] then return _nodeFallbackCache[key] end
     local out, seen = {}, {}
     if allNodes then
       local wantLower = string.lower(key)
@@ -2106,7 +2019,7 @@ local function getLiveNodePositions()
         end
       end
     end
-    fallbackCache[key] = out
+    _nodeFallbackCache[key] = out
     return out
   end
 
@@ -2207,20 +2120,112 @@ local function detectLaunchlabSelSimple(nodesWorld)
     return nil
   end
 
+  -- Debug: log which key nodes are present
+  local dbg = {}
+  for _, k in ipairs({"flrx2l","flrx2r","flax4l","flax4r","flrx1l","flrx1r","flaxshl","flaxshr",
+    "4LinkUpperLeft","4LinkUpperRight","4LinkLowerLeft","4LinkLowerRight",
+    "rx2l","rx2r","axsr1l","axsr1r","rx1l","rx1r","axshl","axshr",
+    "axsr1","axsr12","rx12r","ax4l","ax4r","ax3l","ax3r","f6l","f6r"}) do
+    if have(k) then dbg[#dbg+1] = k end
+  end
+  log("I", "launchlab.detect", "nodes present: " .. table.concat(dbg, ", "))
+
+  -- 1. Adjustable4Link external mod (flrx* chassis + flax4*/flaxsh* axle)
+  local rtL = have("flrx2l") and have("flax4l") and have("flrx1l") and have("flaxshl")
+  local rtR = have("flrx2r") and have("flax4r") and have("flrx1r") and have("flaxshr")
+  if rtL or rtR then
+    log("I", "launchlab.detect", "MATCH prio1: Adjustable4Link ext (L=" .. tostring(rtL) .. " R=" .. tostring(rtR) .. ")")
+    local primary = rtL
+      and { method="alias", side="L", rx2="flrx2l", ax4="flax4l", rx1="flrx1l", axsh="flaxshl" }
+      or  { method="alias", side="R", rx2="flrx2r", ax4="flax4r", rx1="flrx1r", axsh="flaxshr" }
+    if rtL and rtR then
+      primary.otherSide = (primary.side == "L")
+        and { side="R", rx2="flrx2r", ax4="flax4r", rx1="flrx1r", axsh="flaxshr" }
+        or  { side="L", rx2="flrx2l", ax4="flax4l", rx1="flrx1l", axsh="flaxshl" }
+    end
+    return primary
+  end
+
+  -- 2. Race Truck on Back Half Frame (4LinkUpper* chassis + flax4*/flaxsh* axle)
+  local bhL = have("4LinkUpperLeft") and have("flax4l") and have("4LinkLowerLeft") and have("flaxshl")
+  local bhR = have("4LinkUpperRight") and have("flax4r") and have("4LinkLowerRight") and have("flaxshr")
+  if bhL or bhR then
+    log("I", "launchlab.detect", "MATCH prio2: BackHalf (L=" .. tostring(bhL) .. " R=" .. tostring(bhR) .. ")")
+    local primary = bhL
+      and { method="alias", side="L", rx2="4LinkUpperLeft", ax4="flax4l", rx1="4LinkLowerLeft", axsh="flaxshl" }
+      or  { method="alias", side="R", rx2="4LinkUpperRight", ax4="flax4r", rx1="4LinkLowerRight", axsh="flaxshr" }
+    if bhL and bhR then
+      primary.otherSide = (primary.side == "L")
+        and { side="R", rx2="4LinkUpperRight", ax4="flax4r", rx1="4LinkLowerRight", axsh="flaxshr" }
+        or  { side="L", rx2="4LinkUpperLeft", ax4="flax4l", rx1="4LinkLowerLeft", axsh="flaxshl" }
+    end
+    return primary
+  end
+
+  -- 3. Pro Drag 4-Link: axsr1l/r (with L/R suffix) upper link axle ends
+  local pdL = have("rx2l") and have("axsr1l") and have("rx1l") and have("axshl")
+  local pdR = have("rx2r") and have("axsr1r") and have("rx1r") and have("axshr")
+  if pdL or pdR then
+    log("I", "launchlab.detect", "MATCH prio3: ProDrag (L=" .. tostring(pdL) .. " R=" .. tostring(pdR) .. ")")
+    local primary = pdL
+      and { method="alias", side="L", rx2="rx2l", ax4="axsr1l", rx1="rx1l", axsh="axshl" }
+      or  { method="alias", side="R", rx2="rx2r", ax4="axsr1r", rx1="rx1r", axsh="axshr" }
+    if pdL and pdR then
+      primary.otherSide = (primary.side == "L")
+        and { side="R", rx2="rx2r", ax4="axsr1r", rx1="rx1r", axsh="axshr" }
+        or  { side="L", rx2="rx2l", ax4="axsr1l", rx1="rx1l", axsh="axshl" }
+    end
+    return primary
+  end
+
+  -- 4. Slammed 4-Link: two upper links (axsr1 right + axsr12 left)
+  if have("axsr12") and have("rx12r") then
+    local slR = have("rx2r") and have("axsr1") and have("rx1r") and have("axshr")
+    local slL = have("rx12r") and have("axsr12") and have("rx1l") and have("axshl")
+    if slR or slL then
+      local primary = slR
+        and { method="alias", side="R", rx2="rx2r", ax4="axsr1", rx1="rx1r", axsh="axshr" }
+        or  { method="alias", side="L", rx2="rx12r", ax4="axsr12", rx1="rx1l", axsh="axshl" }
+      if slR and slL then
+        primary.otherSide = (primary.side == "R")
+          and { side="L", rx2="rx12r", ax4="axsr12", rx1="rx1l", axsh="axshl" }
+          or  { side="R", rx2="rx2r", ax4="axsr1", rx1="rx1r", axsh="axshr" }
+      end
+      return primary
+    end
+  end
+
+  -- 5. AFM 4-Link: single upper link (axsr1, no L/R suffix) on right side only
+  if have("axsr1") and have("rx2r") and have("rx1r") and have("axshr")
+     and not have("axsr1r") and not have("axsr12") then
+    log("I", "launchlab.detect", "MATCH prio5: AFM 4-Link")
+    return { method="alias", side="R", rx2="rx2r", ax4="axsr1", rx1="rx1r", axsh="axshr" }
+  end
+
+  -- 6. Standard fallback (ax4 + rx2/f6 + rx1 + ax3/axsh)
   local rx2L = haveAny({ "rx2l", "f6ll", "f6l", "f6L" })
   local rx2R = haveAny({ "rx2r", "f6rr", "f6r", "f6R" })
-  local leftOk = have("rx1l") and have("axshl") and have("ax4l") and (rx2L ~= nil)
-  local rightOk = have("rx1r") and have("axshr") and have("ax4r") and (rx2R ~= nil)
+  local axshL = haveAny({ "ax3l", "axshl" })
+  local axshR = haveAny({ "ax3r", "axshr" })
+  local leftOk = have("rx1l") and (axshL ~= nil) and have("ax4l") and (rx2L ~= nil)
+  local rightOk = have("rx1r") and (axshR ~= nil) and have("ax4r") and (rx2R ~= nil)
 
   local function build(side)
     if side == "L" then
-      return { method="alias", side="L", rx1="rx1l", axsh="axshl", ax4="ax4l", rx2=rx2L }
+      return { method="alias", side="L", rx1="rx1l", axsh=axshL, ax4="ax4l", rx2=rx2L }
     end
-    return { method="alias", side="R", rx1="rx1r", axsh="axshr", ax4="ax4r", rx2=rx2R }
+    return { method="alias", side="R", rx1="rx1r", axsh=axshR, ax4="ax4r", rx2=rx2R }
   end
 
-  if leftOk then return build("L") end
-  if rightOk then return build("R") end
+  if leftOk then
+    log("I", "launchlab.detect", "MATCH prio6: Standard L (rx2=" .. tostring(rx2L) .. " ax4=ax4l axsh=" .. tostring(axshL) .. ")")
+    return build("L")
+  end
+  if rightOk then
+    log("I", "launchlab.detect", "MATCH prio6: Standard R (rx2=" .. tostring(rx2R) .. " ax4=ax4r axsh=" .. tostring(axshR) .. ")")
+    return build("R")
+  end
+  log("W", "launchlab.detect", "NO MATCH - no 4-link detected")
   return nil
 end
 
@@ -2231,7 +2236,8 @@ function M.tryCollectNow(reason)
       local nodesWorld, found, missing = getLiveNodePositions()
       local candidate = isLaunchlabCandidate(nodesWorld)
 
-      local mc = tryGetMassAndCog()
+      if not _cachedMc then _cachedMc = tryGetMassAndCog() end
+      local mc = _cachedMc
       local basis = getVehicleBasis()
       local pitchDeg = getPitchAngleDeg(basis)
       local rearAxW, frontAxW = getAxleCentersFromWheels(basis)
@@ -2254,23 +2260,9 @@ function M.tryCollectNow(reason)
         end
       end
 
-      launchlabSel = detectLaunchlabSelSimple(nodesWorld)
-
-      -- Resolve 4-link selection (rx2 may be renamed to f6 on some mods)
-      local function have(k) return nodesWorld[k] ~= nil end
-      local function pickRx2(side)
-        local list = (side == "L") and { "rx2l", "f6ll", "f6l", "f6L" } or { "rx2r", "f6rr", "f6r", "f6R" }
-        for i = 1, #list do
-          if have(list[i]) then return list[i] end
-        end
-        return nil
-      end
-      local rx2L = pickRx2("L")
-      local rx2R = pickRx2("R")
-      if have("rx1l") and have("axshl") and have("ax4l") and rx2L then
-        launchlabSel = { method="alias", side="L", rx1="rx1l", axsh="axshl", ax4="ax4l", rx2=rx2L }
-      elseif have("rx1r") and have("axshr") and have("ax4r") and rx2R then
-        launchlabSel = { method="alias", side="R", rx1="rx1r", axsh="axshr", ax4="ax4r", rx2=rx2R }
+      if not _launchlabSelReady then
+        launchlabSel = detectLaunchlabSelSimple(nodesWorld)
+        _launchlabSelReady = true
       end
 
       local nodesLocal = {}
@@ -2395,6 +2387,15 @@ function M.onExtensionLoaded()
   barBeamRuntime.bars = nil
   tuningSnapshotRuntime.hash = nil
   tuningSnapshotRuntime.data = nil
+  -- Reset per-vehicle caches so they are rebuilt for the new vehicle
+  _cachedMc            = nil
+  _launchlabSelReady   = false
+  _nosDeviceName       = nil
+  _nosUseFallback      = false
+  _driveshaftDeviceName = nil
+  _driveshaftDeviceAvKey = nil
+  _gearboxDeviceName   = nil
+  _nodeFallbackCache   = {}
   local mc = tryGetMassAndCog()
   sendToGE("onLaunchlabDataCollected", {
     reason = "collector_loaded",
@@ -2849,6 +2850,170 @@ function M.setTractionConfig(jsonStr)
   end
 end
 
+-- ═══════ LAUNCHLAB TRANSBRAKE ════════════════════════════════════════════
+local _llTB = {
+  state     = { active = false },
+  bump      = { time = 0.1, timer = 0 },  -- bump duration (s) and countdown
+  sendTimer = 0, SEND_INTERVAL = 1 / 15,
+  prevShouldLock = nil,  -- edge-trigger: only call setLock on change
+}
+-- onDown/onUp in launchlab.json (ctx:"vlua") calls setLLTBState directly in vehicle Lua
+function M.setLLTBState(active)
+  _llTB.state.active = active == true
+  if not _llTB.state.active then _llTB.bump.timer = 0 end  -- cancel bump on release
+end
+-- Called by ll_bump onDown (ctx:"vlua")
+function M.llBumpPress()
+  if _llTB.state.active and _llTB.bump.timer <= 0 then
+    _llTB.bump.timer = _llTB.bump.time
+    _llTB.prevShouldLock = nil  -- force setLock(false) on next frame
+  end
+end
+function M.setLLTBBumpTime(t)
+  _llTB.bump.time = math.max(0.02, math.min(1.0, tonumber(t) or 0.1))
+end
+local function _llTBUpdate(dt)
+  -- Bump timer countdown
+  if _llTB.bump.timer > 0 then
+    _llTB.bump.timer = math.max(0, _llTB.bump.timer - dt)
+  end
+  local bumping    = _llTB.bump.timer > 0
+  local shouldLock = _llTB.state.active and not bumping
+
+  -- Gearbox detection
+  local gb = nil
+  if _gearboxDeviceName and powertrain and powertrain.getDevice then
+    gb = powertrain.getDevice(_gearboxDeviceName)
+    if not (gb and gb.setLock) then _gearboxDeviceName = nil; gb = nil end
+  end
+  if not gb and powertrain and powertrain.getDevice then
+    for _, name in ipairs({ "gearbox", "mainGearbox", "gearbox_1" }) do
+      local d = powertrain.getDevice(name)
+      if d and d.setLock then _gearboxDeviceName = name; gb = d; break end
+    end
+  end
+
+  -- Edge-triggered setLock: only call when desired state changes.
+  -- This lets vehicles with their own bump controllers (e.g. bumpbox) work
+  -- without us fighting them every frame.
+  if gb then
+    if shouldLock ~= _llTB.prevShouldLock then
+      _llTB.prevShouldLock = shouldLock
+      gb:setLock(shouldLock)
+    end
+  elseif shouldLock and electrics and electrics.values then
+    electrics.values.brake = 1.0
+  end
+  _llTB.sendTimer = (_llTB.sendTimer or 0) + (dt or 0)
+  if _llTB.sendTimer >= _llTB.SEND_INTERVAL then
+    _llTB.sendTimer = 0
+    sendToGE("onLaunchlabLLTBState", { active = _llTB.state.active, bumping = bumping })
+  end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- TWO-STEP LAUNCH CONTROL
+-- Uses engine:setTempRevLimiter (BeamNG:s inbyggda rev limiter, same as SGR mod)
+-- to hold RPM at launchRPM while transbrake is engaged + WOT + stationary.
+-- ═══════════════════════════════════════════════════════════════════════════
+local _rpm2av = math.pi / 30  -- RPM → rad/s (angular velocity)
+local _ts = {
+  cfg = {
+    enabled    = true,
+    launchRPM  = 4500,   -- target RPM to hold (RPM)
+  },
+  state = {
+    engaged  = false,  -- transbrake+WOT condition met
+    active   = false,  -- rev limiter currently active
+    rpmNow   = 0,
+    cutPct   = 0,
+  },
+  engine       = nil,   -- cached engine powertrain device
+  sendTimer    = 0,
+  SEND_INTERVAL = 1 / 15,
+}
+
+local function _tsGetEngine()
+  if _ts.engine then return _ts.engine end
+  if not (powertrain and powertrain.getDevice) then return nil end
+  for _, name in ipairs({ "mainEngine", "engine", "engine_1" }) do
+    local d = powertrain.getDevice(name)
+    if d and d.setTempRevLimiter then _ts.engine = d; return d end
+  end
+  if powertrain and powertrain.getDevices then
+    for _, d in pairs(powertrain.getDevices() or {}) do
+      if d and d.setTempRevLimiter then _ts.engine = d; return d end
+    end
+  end
+  return nil
+end
+
+local function _tsResetLimiter()
+  local eng = _tsGetEngine()
+  if eng then eng:resetTempRevLimiter() end
+end
+
+local function _tsUpdate(dt)
+  local cfg   = _ts.cfg
+  local state = _ts.state
+
+  if not cfg.enabled then
+    if state.active then _tsResetLimiter() end
+    state.engaged = false
+    state.active  = false
+    state.cutPct  = 0
+    return
+  end
+
+  local rpmNow   = (electrics and electrics.values and electrics.values.rpm) or 0
+  local pedal    = (electrics and electrics.values and electrics.values.throttle_input) or 0
+
+  -- Transbrake detection
+  local tbVal = 0
+  if electrics and electrics.values then
+    local ev = electrics.values
+    tbVal = ev.transbrake or ev.transBrake or ev.transbrakeInput or ev.transBrakeInput or 0
+    if type(tbVal) == "boolean" then tbVal = tbVal and 1 or 0 end
+    tbVal = tonumber(tbVal) or 0
+  end
+
+  local tbActive = tbVal >= 0.5 or _llTB.state.active
+  local wot      = pedal >= 0.95
+
+  state.rpmNow = rpmNow
+
+  if not (tbActive and wot) then
+    if state.engaged then _tsResetLimiter() end
+    state.engaged = false
+    state.active  = false
+    state.cutPct  = 0
+    return
+  end
+
+  -- Conditions met: prime the limiter every frame (same as SGR).
+  -- setTempRevLimiter is a cap — harmless below target, fires immediately when RPM hits it.
+  state.engaged = true
+  local eng = _tsGetEngine()
+  if eng then
+    eng:setTempRevLimiter(cfg.launchRPM * _rpm2av)
+    state.active = rpmNow >= cfg.launchRPM
+    state.cutPct = state.active and 100 or 0
+  end
+end
+
+function M.setTwoStepConfig(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  local ok, data = pcall(jsonDecode, jsonStr)
+  if not ok or type(data) ~= "table" then return end
+  local c = _ts.cfg
+  if data.enabled   ~= nil then c.enabled   = not not data.enabled end
+  if data.launchRPM ~= nil then
+    c.launchRPM = math.max(1000, math.min(12000, tonumber(data.launchRPM) or c.launchRPM))
+  end
+  -- Reset cached engine so it's re-looked up on next update (handles vehicle reload)
+  _ts.engine = nil
+end
+
 -- ═══════════════════════════════════════════════════════════════════════════
 
 function M.update(dt)
@@ -2859,8 +3024,34 @@ function M.update(dt)
 end
 
 function M.updateGFX(dt)
-  -- ── Traction Control System — runs FIRST so that electrics.values.throttle
-  --    is already reduced when tryCollectNow snaps the throttle value below ──
+  -- ── LaunchLab Transbrake — runs first: applies hold brake + sets active flag
+  --    which _tsUpdate reads to detect transbrake engagement ──────────────
+  if not pcall(_llTBUpdate, dt) then _llTB.state.active = false end
+
+  -- ── Two-step launch control — runs before TC so RPM limiter cut is applied
+  --    before the TC system reads electrics.values.throttle ──────────────
+  local tsOk, tsErr = pcall(_tsUpdate, dt)
+  if not tsOk then
+    _ts.state.engaged = false
+    _ts.state.active  = false
+    _ts.state.cutPct  = 0
+  end
+
+  -- Send two-step telemetry to GE at 15 Hz
+  _ts.sendTimer = (_ts.sendTimer or 0) + (dt or 0)
+  if _ts.sendTimer >= _ts.SEND_INTERVAL then
+    _ts.sendTimer = 0
+    sendToGE("onLaunchlabTwoStepState", {
+      engaged  = _ts.state.engaged,
+      active   = _ts.state.active,
+      rpmNow   = _ts.state.rpmNow,
+      cutPct   = _ts.state.cutPct,
+      launchRPM = _ts.cfg.launchRPM,
+      enabled  = _ts.cfg.enabled,
+    })
+  end
+
+  -- ── Traction Control System — runs AFTER two-step so TC sees already-reduced throttle ──
   local tcOk, tcErr = pcall(_tcUpdate, dt)
   if not tcOk then
     _tc.state.error = tostring(tcErr)

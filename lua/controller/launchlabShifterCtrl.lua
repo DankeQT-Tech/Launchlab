@@ -85,7 +85,9 @@ local function tryShiftUpWith(device)
   end
   if type(device.setGearIndex) == "function" then
     local gearIndex = getGearIndex()
-    local ok = pcall(device.setGearIndex, device, gearIndex + 1)
+    local ok = pcall(device.setGearIndex, device, gearIndex + 1, 0)
+    if ok then return true end
+    ok = pcall(device.setGearIndex, device, gearIndex + 1)
     if ok then return true end
   end
   if type(device.changeGearIndex) == "function" then

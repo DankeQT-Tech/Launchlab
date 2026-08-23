@@ -1,4 +1,4 @@
-<div class="fl-root" ng-class="{'fl-minimized': minimized}">
+﻿<div class="fl-root" ng-class="{'fl-minimized': minimized}">
 <style>
 /* --------------------------------------------------------------
    DankeQT LaunchLab — Warm Amber / CAD Dark
@@ -1250,6 +1250,83 @@ label,
   touch-action:none;
 }
 
+/* --- CURVE EDITOR --- */
+.fl-curve-wrap {
+  padding: 2px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.fl-curve-grid {
+  display: flex;
+  position: relative;
+  height: 110px;
+  gap: 0;
+  margin-bottom: 2px;
+}
+.fl-curve-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.fl-curve-val {
+  font-size: 8px; color: var(--accent); font-weight: 700;
+  min-height: 13px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fl-curve-slider-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fl-curve-slider {
+  -webkit-appearance: slider-vertical;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 66px;
+  width: 22px;
+  cursor: pointer;
+  accent-color: var(--accent);
+  background: transparent;
+  outline: none;
+}
+.fl-curve-slider--timing {
+  accent-color: #4fc3f7;
+}
+.fl-curve-slider--retard {
+  accent-color: #ff6b35;
+}
+.fl-curve-rpm {
+  font-size: 7px; color: var(--text-3);
+  text-align: center; white-space: nowrap;
+  min-height: 11px;
+}
+.fl-curve-svg {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+.fl-curve-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 7px;
+  color: var(--text-3);
+  opacity: 0.55;
+  text-align: right;
+  padding-right: 4px;
+  height: 66px;
+  position: absolute;
+  right: 0;
+  top: 13px;
+  pointer-events: none;
+}
+
 /* --- TUNING --- */
 .fl-tune-scroll {
   flex:1; overflow-y:auto; overflow-x:hidden; padding:10px 14px 18px;
@@ -1469,7 +1546,7 @@ label,
 }
 .fl-conv-kpi {
   display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:2px; padding:7px 4px; background:var(--bg);
+  gap:2px; padding:5px 4px; background:var(--bg);
 }
 /* -- 2-col param grid -- */
 .fl-param-2col {
@@ -1480,16 +1557,17 @@ label,
 .fl-param-2col .fl-tune-val  { flex:0 0 36px; }
 .fl-param-2col .fl-tune-unit { flex:0 0 24px; }
 .fl-param-cell--full { grid-column:1/-1; }
-/* -- Converter split layout (params left, presets right) -- */
-.fl-conv-split { display:flex; align-items:flex-start; }
-.fl-conv-split-left { flex:0 0 52%; min-width:0; }
-.fl-conv-split-right { flex:1; min-width:0; }
-.fl-conv-split-left .fl-param-2col { grid-template-columns:1fr; }
-.fl-conv-split-left .fl-tune-row { padding:3px 5px; gap:4px; }
-.fl-conv-split-left .fl-param-2col .fl-tune-label { flex:0 0 58px; }
-.fl-conv-split-left .fl-param-2col .fl-tune-val  { flex:0 0 28px; }
-.fl-conv-split-left .fl-param-2col .fl-tune-unit { flex:0 0 18px; }
-.fl-conv-split-right .fl-conv-preset-row .fl-tune-label { flex:0 0 auto; }
+/* -- Converter 2-column layout -- */
+.fl-conv-2col-wrap { display:flex; align-items:flex-start; flex:1; min-height:0; }
+/* CSS order: ctrls renders left, info renders right — regardless of DOM order */
+.fl-conv-col-ctrls { order:1; flex:0 0 52%; min-width:0; overflow-y:auto; max-height:100%; }
+.fl-conv-col-info  { order:2; flex:1; min-width:0; overflow-y:auto; max-height:100%; border-left:1px solid var(--border); display:flex; flex-direction:column; }
+.fl-conv-col-ctrls .fl-param-2col { grid-template-columns:1fr; }
+.fl-conv-col-ctrls .fl-tune-row { padding:3px 5px; gap:4px; }
+.fl-conv-col-ctrls .fl-param-2col .fl-tune-label { flex:0 0 62px; }
+.fl-conv-col-ctrls .fl-param-2col .fl-tune-val  { flex:0 0 30px; }
+.fl-conv-col-ctrls .fl-param-2col .fl-tune-unit { flex:0 0 20px; }
+.fl-conv-col-info .fl-conv-preset-row .fl-tune-label { flex:0 0 auto; }
 /* -- Converter preset row / dropdown -- */
 .fl-conv-preset-row { display:flex; align-items:flex-start; gap:6px; padding:5px 8px 6px; }
 .fl-conv-preset-trigger { height:24px !important; font-size:9px !important; }
@@ -1531,7 +1609,7 @@ label,
   position:relative;
 }
 .fl-dropdown-trigger::after {
-  content:'▾'; position:absolute; right:6px; top:50%;
+  content:'\25BE'; position:absolute; right:6px; top:50%;
   transform:translateY(-50%); font-size:9px; color:var(--text-2); pointer-events:none;
 }
 .fl-dropdown-trigger:hover { border-color:var(--accent); }
@@ -2034,10 +2112,10 @@ label,
                     <span class="fl-tc-kpi-label">Cut</span>
                   </div>
                   <div class="fl-tc-wheel" ng-class="{'fl-tc-wheel--down': tc.frontDown, 'fl-tc-wheel--air': !tc.frontDown}">
-                    F&nbsp;{{ tc.frontDown ? '▼' : '▲' }}
+                    F&nbsp;<span ng-if="tc.frontDown">&#9660;</span><span ng-if="!tc.frontDown">&#9650;</span>
                   </div>
                   <div class="fl-tc-wheel" ng-class="{'fl-tc-wheel--down': tc.rearDown, 'fl-tc-wheel--air': !tc.rearDown}">
-                    R&nbsp;{{ tc.rearDown ? '▼' : '▲' }}
+                    R&nbsp;<span ng-if="tc.rearDown">&#9660;</span><span ng-if="!tc.rearDown">&#9650;</span>
                   </div>
                 </div>
                 <div class="fl-tune-row">
@@ -2148,6 +2226,80 @@ label,
 
             </div>
             <!-- end TC panel -->
+
+            <!-- Two-step Launch Control -->
+            <div ng-if="sc.id === 'twostep'">
+
+              <!-- LaunchLab Transbrake -->
+              <div class="fl-tune-category">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                  <span style="flex:1">Transbrake</span>
+                  <span class="fl-shifter-badge"
+                        ng-class="{'fl-shifter-badge--on': llTB.active && !llTB.bumping,
+                                   'fl-shifter-badge--off': llTB.bumping,
+                                   'fl-shifter-badge--nc': !llTB.active && !llTB.bumping}">
+                    {{ llTB.bumping ? 'Bump' : (llTB.active ? 'Held' : 'Ready') }}
+                  </span>
+                </div>
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="How long the drivetrain unlocks on each bump press.">Bump duration</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((llTB.bumpTime - 0.02) / 0.98) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="0.02" max="1.0" step="0.01"
+                           ng-model="llTB.bumpTime" ng-change="applyBumpTime()">
+                  </div>
+                  <span class="fl-tune-val">{{ (llTB.bumpTime * 1000) | number:0 }}</span>
+                  <span class="fl-tune-unit">ms</span>
+                </div>
+              </div>
+
+              <div class="fl-tune-category">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                  <span style="flex:1">Two-step Launch Control</span>
+                  <span class="fl-shifter-badge"
+                        ng-class="{'fl-shifter-badge--on':  twoStep.enabled && twoStep.active,
+                                   'fl-shifter-badge--off': twoStep.enabled && twoStep.engaged && !twoStep.active,
+                                   'fl-shifter-badge--nc':  !twoStep.enabled || (!twoStep.engaged && !twoStep.active)}">
+                    {{ twoStep.enabled ? (twoStep.active ? 'Cutting' : (twoStep.engaged ? 'Armed' : 'Idle')) : 'Off' }}
+                  </span>
+                  <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                          ng-class="{'fl-btn--accent': twoStep.enabled}"
+                          ng-click="toggleTwoStep()">
+                    {{ twoStep.enabled ? 'On' : 'Off' }}
+                  </button>
+                </div>
+
+                <div class="fl-tc-live" style="opacity:{{ twoStep.enabled ? 1 : 0.38 }}">
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': twoStep.active}">{{ twoStep.rpmNow | number:0 }}</span>
+                    <span class="fl-tc-kpi-label">RPM</span>
+                  </div>
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': twoStep.active}">{{ twoStep.launchRPM | number:0 }}</span>
+                    <span class="fl-tc-kpi-label">Target</span>
+                  </div>
+                  <div class="fl-tc-kpi">
+                    <span class="fl-tc-kpi-val" ng-class="{'fl-tc-kpi-val--hot': twoStep.cutPct > 5}">{{ twoStep.cutPct.toFixed(1) }}%</span>
+                    <span class="fl-tc-kpi-label">Cut</span>
+                  </div>
+                </div>
+
+                <div class="fl-tune-row">
+                  <span class="fl-tune-label" data-tip="RPM limit held while transbrake is active and throttle is floored.">Launch RPM</span>
+                  <div class="fl-tune-slider-wrap">
+                    <div class="fl-tune-track-bg"></div>
+                    <div class="fl-tune-track-fill" style="width:{{ ((twoStep.launchRPM - 1500) / 6500) * 100 }}%"></div>
+                    <input type="range" class="fl-tune-slider no-drag" min="1500" max="8000" step="50"
+                           ng-model="twoStep.launchRPM" ng-change="applyTwoStepConfig()">
+                  </div>
+                  <span class="fl-tune-val">{{ twoStep.launchRPM | number:0 }}</span>
+                  <span class="fl-tune-unit">rpm</span>
+                </div>
+
+              </div>
+            </div>
+            <!-- end two-step panel -->
 
             <!-- Air Shifter -- shown inside Drivetrain super-cat -->
             <div ng-if="sc.id === 'drivetrain'" class="fl-tune-category">
@@ -2339,7 +2491,121 @@ label,
           </div>
 
           <!-- Converter controls (shown only when a TC device is present) -->
-          <div ng-if="converter.hasConverter === true">
+          <div ng-if="converter.hasConverter === true" class="fl-conv-2col-wrap">
+
+            <!-- INFO column (DOM first; CSS order:2 displays it on the right) -->
+            <div class="fl-conv-col-info">
+
+            <!-- Stall Calculator -->
+            <div class="fl-tune-category" ng-if="converter.calc.currentStallRPM !== null">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                <span style="flex:1">Stall Analysis</span>
+                <span style="font-size:8px;color:var(--text-4);" ng-if="converter.calc.curveUsed" title="BeamNG stall estimate using the sampled engine torque curve">CURVE</span>
+                <span style="font-size:8px;padding:2px 6px;border-radius:3px;font-weight:600;letter-spacing:.05em;"
+                      ng-style="converter.calc.stallRating === 'good'
+                        ? {background:'rgba(100,220,130,0.15)',color:'#6ddc82'}
+                        : converter.calc.stallRating === 'low'
+                          ? {background:'rgba(255,165,0,0.15)',color:'#ffaa44'}
+                          : {background:'rgba(255,80,80,0.15)',color:'#ff6060'}">
+                  {{ converter.calc.stallRating === 'good' ? 'MATCH' : converter.calc.stallRating === 'low' ? 'LOW' : 'HIGH' }}
+                </span>
+              </div>
+              <!-- Stall vs reference - compact inline row -->
+              <div style="display:flex;align-items:center;gap:6px;padding:5px 10px 2px;">
+                <span style="font-size:6.5px;color:var(--text-4);text-transform:uppercase;letter-spacing:.12em;flex-shrink:0;">Estimated stall</span>
+                <span style="font-size:15px;font-variant-numeric:tabular-nums;font-weight:700;line-height:1;letter-spacing:-.02em;"
+                      ng-style="converter.calc.stallRating==='good'?{color:'#6ddc82'}:converter.calc.stallRating==='low'?{color:'#ffaa44'}:{color:'#ff6060'}">
+                  {{ converter.calc.currentStallRPM | number:0 }}</span>
+                <span style="color:rgba(255,255,255,0.18);font-size:11px;flex-shrink:0;">&#8594;</span>
+                <span style="font-size:6.5px;color:var(--text-4);text-transform:uppercase;letter-spacing:.12em;flex-shrink:0;">Peak torque</span>
+                <span style="font-size:15px;font-variant-numeric:tabular-nums;font-weight:700;line-height:1;letter-spacing:-.02em;color:var(--text-2);">
+                  {{ converter.calc.targetRPM | number:0 }}<span style="font-size:8px;font-weight:400;color:var(--text-4);"> rpm</span></span>
+                <div style="margin-left:auto;text-align:right;line-height:1.5;">
+                  <div style="font-size:7.5px;color:var(--text-4);">{{ converter.calc.targetTorqueNm | number:0 }} Nm &middot; ~{{ converter.calc.engHp }} hp</div>
+                  <div style="font-size:7.5px;" ng-if="converter.calc.stallRating !== 'good'"
+                       ng-style="converter.calc.stallRating==='low'?{color:'#ffaa44'}:{color:'#ff6060'}">
+                    {{ converter.calc.stallRating === 'low' ? '&#8593; stall is low &mdash; try smaller diameter or looser build' : '&#8595; stall is high &mdash; try larger diameter or tighter build' }}</div>
+                </div>
+              </div>
+
+              <!-- Progress bar: stall vs target vs redline -->
+              <div style="margin:4px 10px 3px;position:relative;height:4px;background:rgba(255,255,255,0.07);border-radius:2px;">
+                <!-- target marker (white line) -->
+                <div style="position:absolute;top:0;bottom:0;width:2px;background:rgba(255,255,255,0.30);border-radius:1px;"
+                     ng-style="{left: (converter.engMaxRPM > 0 ? (converter.calc.targetRPM / converter.engMaxRPM * 100) : 50) + '%'}"></div>
+                <!-- stall fill -->
+                <div style="position:absolute;top:0;left:0;bottom:0;border-radius:2px;transition:width .3s;"
+                     ng-style="{
+                       width: (converter.engMaxRPM > 0 ? Math.min(converter.calc.currentStallRPM / converter.engMaxRPM * 100, 100) : 0) + '%',
+                       background: converter.calc.stallRating==='good' ? 'rgba(109,220,130,0.7)' : converter.calc.stallRating==='low' ? 'rgba(255,170,68,0.7)' : 'rgba(255,96,96,0.7)'
+                     }"></div>
+              </div>
+              <div style="padding:2px 10px 0;font-size:7.5px;color:var(--text-4);line-height:1.45;">
+                Reference uses peak-torque RPM.
+                <span ng-if="converter.calc.brakeGuideMinRPM !== null">
+                  Brake stall guide: {{ converter.calc.brakeGuideMinRPM | number:0 }}-{{ converter.calc.brakeGuideMaxRPM | number:0 }} rpm.
+                </span>
+              </div>
+              <div style="padding:0 10px 5px;font-size:7.5px;color:var(--text-4);line-height:1.45;">
+                Real flash can still move with weight, gearing, tire and boost.
+              </div>
+
+              <!-- Launch torque row -->
+              <div style="display:flex;align-items:center;padding:2px 10px 5px;font-size:8px;color:var(--text-3);">
+                <span>Launch torque: <b style="color:var(--text-2);">{{ converter.calc.torqueMultNm | number:0 }} Nm</b></span>
+                <span ng-if="converter.calc.torqueMultNm > converter.calc.targetTorqueNm" style="margin-left:6px;color:#6ddc82;">
+                  &times;{{ (+converter.stallTorqueRatio).toFixed(2) }} STR</span>
+              </div>
+
+              <!-- Optimal diameter (actionable result) + torque ratio hint -->
+              <div ng-if="converter.calc.neededDiamIn !== null" style="margin:0 10px 8px;display:flex;flex-direction:column;gap:5px;">
+
+                <div style="padding:6px 9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:4px;font-size:9px;">
+                  <div style="color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;font-size:8px;margin-bottom:3px;">Diameter to match peak torque</div>
+                  <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:3px;">
+                    <span style="font-size:14px;font-weight:700;color:var(--text-1);">{{ converter.calc.neededDiamIn | number:1 }}"</span>
+                    <span style="color:var(--text-3);">{{ converter.calc.neededDiamMm }} mm</span>
+                    <span style="margin-left:auto;font-size:8px;color:var(--text-4);">(same stiffness as now)</span>
+                  </div>
+                  <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(255,255,255,0.06);color:var(--text-4);font-size:8px;line-height:1.45;">
+                    Starting point only. Real converters are spec'd by the full combo, not diameter alone.
+                  </div>
+                </div>
+
+                <!-- Top 3 matching presets ranked by stall RPM closeness -->
+                <div style="padding:6px 9px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:4px;font-size:9px;">
+                  <div style="color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;font-size:8px;margin-bottom:4px;">Closest presets</div>
+                  <div ng-repeat="p in converter.calc.top3 track by $index"
+                       style="display:grid;grid-template-columns:12px 1fr auto auto auto;align-items:center;gap:4px 6px;padding:4px 0;"
+                       ng-style="$index > 0 ? {'border-top':'1px solid rgba(255,255,255,0.05)'} : {}">
+                    <!-- rank -->
+                    <span style="font-size:8px;color:var(--text-4);">{{ $index + 1 }}.</span>
+                    <!-- name (click to apply) -->
+                    <span style="color:var(--text-2);cursor:pointer;text-decoration:underline;text-underline-offset:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+                          ng-click="applyConverterPreset(p.key)" title="{{ p.label }}">{{ p.label }}</span>
+                    <!-- diameter -->
+                    <span style="color:var(--text-4);white-space:nowrap;">{{ p.diamIn | number:1 }}"</span>
+                    <!-- stall RPM -->
+                    <span style="font-variant-numeric:tabular-nums;white-space:nowrap;min-width:46px;text-align:right;"
+                          ng-style="Math.abs(p.delta) <= (converter.calc.targetRPM * 0.1) ? {color:'#6ddc82'} : Math.abs(p.delta) <= (converter.calc.targetRPM * 0.2) ? {color:'#ffaa44'} : {color:'var(--text-3)'}">
+                      {{ p.stallRPM | number:0 }} rpm
+                    </span>
+                    <!-- delta from target -->
+                    <span style="font-size:8px;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:40px;text-align:right;"
+                          ng-style="p.delta > 0 ? {color:'#ff8060'} : {color:'#60aaff'}">
+                      {{ p.delta > 0 ? '+' : '' }}{{ p.delta | number:0 }}
+                    </span>
+                  </div>
+                  <div style="margin-top:4px;font-size:8px;color:var(--text-4);">
+                    Delta vs peak torque ({{ converter.calc.targetRPM | number:0 }} RPM) - click to apply
+                  </div>
+                </div>
+
+              </div>
+            </div>
+            <div class="fl-tune-category" ng-if="converter.hasConverter === true && converter.calc.currentStallRPM === null" style="padding:10px 12px;font-size:9px;color:var(--text-3);text-align:center;">
+              Waiting for engine data&hellip; (rev the engine once to sample the torque curve)
+            </div>
 
             <!-- Live Status -->
             <div class="fl-tune-category">
@@ -2387,12 +2653,8 @@ label,
               </div>
             </div>
 
-            <!-- Split: params left / presets right -->
-            <div class="fl-conv-split">
-
-            <div class="fl-conv-split-right">
             <!-- Converter Presets -->
-            <div class="fl-tune-category">
+            <div class="fl-tune-category" style="order:-2;">
               <div class="fl-tune-cat-header">Presets</div>
               <div class="fl-conv-preset-row">
                 <span class="fl-tune-label" data-tip="Load real-world converter specs. Automatically enables override and sets all parameters.">Model</span>
@@ -2472,7 +2734,7 @@ label,
             </div>
 
             <!-- Selected Preset Spec Card -->
-            <div class="fl-tune-category" ng-if="converter.presetInfo">
+            <div class="fl-tune-category" ng-if="converter.presetInfo" style="order:-1;">
               <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:5px;">
                 <span style="flex:1">{{ converter.presetInfo.brand }}</span>
                 <span class="fl-conv-cat-badge">{{ converter.presetInfo.category }}</span>
@@ -2488,9 +2750,10 @@ label,
                 <div class="fl-spec-app"><span class="fl-spec-key">Application </span>{{ converter.presetInfo.application }}</div>
               </div>
             </div>
-            </div><!-- /fl-conv-split-right -->
+            </div><!-- /fl-conv-col-info -->
 
-            <div class="fl-conv-split-left">
+            <!-- CONTROLS column (DOM second; CSS order:1 displays it on the left) -->
+            <div class="fl-conv-col-ctrls">
             <!-- Parameters -->
             <div class="fl-tune-category">
               <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
@@ -2501,7 +2764,7 @@ label,
                   {{ converter.overrideEnabled ? 'Override ON' : 'Override OFF' }}
                 </button>
               </div>
-              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }}">
+              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }};pointer-events:{{ converter.overrideEnabled ? 'auto' : 'none' }}">
 
                 <div class="fl-tune-row">
                   <span class="fl-tune-label" data-tip="Physical converter diameter. Larger = more torque capacity.">Diameter</span>
@@ -2528,7 +2791,7 @@ label,
                 </div>
 
                 <div class="fl-tune-row">
-                  <span class="fl-tune-label" data-tip="Speed ratio at coupling point. Lower = earlier coupling.">Coupling SR</span>
+                  <span class="fl-tune-label" data-tip="Speed ratio where torque multiplication ends. Lower = tighter converter.">Coupling SR</span>
                   <div class="fl-tune-slider-wrap">
                     <div class="fl-tune-track-bg"></div>
                     <div class="fl-tune-track-fill" style="width:{{ ((converter.couplingAVRatio - 0.5) / 0.45) * 100 }}%"></div>
@@ -2578,7 +2841,7 @@ label,
             <!-- Lock-Up Clutch -->
             <div class="fl-tune-category">
               <div class="fl-tune-cat-header">Lock-Up Clutch</div>
-              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }}">
+              <div class="fl-param-2col" style="opacity:{{ converter.overrideEnabled ? 1 : 0.4 }};pointer-events:{{ converter.overrideEnabled ? 'auto' : 'none' }}">
 
                 <div class="fl-tune-row">
                   <span class="fl-tune-label" data-tip="Peak torque capacity of the lock-up clutch.">Torque Cap</span>
@@ -2589,7 +2852,7 @@ label,
                            ng-model="converter.lockupClutchTorque" ng-change="applyConverterConfig()">
                   </div>
                   <span class="fl-tune-val">{{ useMetric ? (+converter.lockupClutchTorque).toFixed(0) : (converter.lockupClutchTorque * 0.7376).toFixed(0) }}</span>
-                  <span class="fl-tune-unit">{{ useMetric ? 'Nm' : 'lb·ft' }}</span>
+                  <span class="fl-tune-unit">{{ useMetric ? 'Nm' : 'lb-ft' }}</span>
                 </div>
 
                 <div class="fl-tune-row">
@@ -2606,10 +2869,9 @@ label,
 
               </div>
             </div>
-            </div><!-- /fl-conv-split-left -->
-            </div><!-- /fl-conv-split -->
+            </div><!-- /fl-conv-col-ctrls -->
 
-          </div>
+          </div><!-- /fl-conv-2col-wrap -->
         </div>
         <!-- end CONVERTER TAB -->
 
@@ -2683,6 +2945,148 @@ label,
 
             </div>
 
+            <!-- ── BOOST CURVE ─────────────────────────────────────── -->
+            <div class="fl-tune-category" ng-if="ecu.hasTurbo !== false">
+
+              <!-- No-turbo placeholder while detecting -->
+              <div ng-if="ecu.hasTurbo === null" style="text-align:center;padding:10px 0;color:var(--text-3);font-size:8px;opacity:0.5;letter-spacing:0.08em;text-transform:uppercase;">Detecting turbo&hellip;</div>
+
+              <div ng-if="ecu.hasTurbo === true">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                  <span style="flex:1">Boost Curve</span>
+                  <span style="font-size:8px;color:var(--text-3);">{{ ((+data.boostKPa || 0) / 6.895).toFixed(1) }} psi live</span>
+                  <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                          ng-class="{'fl-btn--accent': ecu.boostEnabled}"
+                          ng-click="ecu.boostEnabled=!ecu.boostEnabled; applyBoostCurve()">
+                    {{ ecu.boostEnabled ? 'On' : 'Off' }}
+                  </button>
+                </div>
+
+                <div class="fl-curve-wrap" style="opacity:{{ ecu.boostEnabled ? 1 : 0.45 }}">
+                  <!-- Curve area: 6 vertical sliders + SVG overlay -->
+                  <div class="fl-curve-grid">
+                    <svg class="fl-curve-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <polyline ng-attr-points="{{ boostPolyline() }}" stroke="var(--accent)" stroke-width="2"
+                                vector-effect="non-scaling-stroke" fill="none" opacity="0.55"/>
+                    </svg>
+                    <div class="fl-curve-col" ng-repeat="(i, rpm) in [1000,2000,3000,4500,6000,7500] track by $index">
+                      <span class="fl-curve-val">{{ (+ecu.boostCurve[$index]).toFixed(0) }}</span>
+                      <div class="fl-curve-slider-area">
+                        <input type="range" class="fl-curve-slider no-drag"
+                               orient="vertical" min="0" ng-attr-max="{{ ecu.boostMaxPsi }}" step="0.5"
+                               ng-model="ecu.boostCurve[$index]" ng-change="applyBoostCurve()">
+                      </div>
+                      <span class="fl-curve-rpm">{{ rpm >= 1000 ? (rpm/1000).toFixed(rpm%1000===0?0:1)+'k' : rpm }}</span>
+                    </div>
+                  </div>
+                  <!-- Y-axis labels -->
+                  <div class="fl-curve-yaxis">
+                    <span>{{ ecu.boostMaxPsi }}</span>
+                    <span>{{ (ecu.boostMaxPsi/2).toFixed(0) }}</span>
+                    <span>0</span>
+                  </div>
+                  <div style="font-size:7px;color:var(--text-3);text-align:right;padding:1px 4px 0 0;opacity:0.6;">psi gauge</div>
+                </div>
+
+                <!-- ── Boost by Gear (FuelTech) ── -->
+                <div class="fl-tune-cat-header" style="font-size:6.5px;margin-top:8px;opacity:{{ ecu.boostEnabled ? 1 : 0.45 }}">Boost by Gear</div>
+                <div style="opacity:{{ ecu.boostEnabled ? 1 : 0.45 }}">
+                  <div class="fl-tune-row">
+                    <span class="fl-tune-label" data-tip="Maximum boost in Gear 1 as % of target curve. Prevents wheelspin off the line.">Gear 1</span>
+                    <div class="fl-tune-slider-wrap">
+                      <div class="fl-tune-track-bg"></div>
+                      <div class="fl-tune-track-fill" style="width:{{ ecu.gearLimits[0] }}%"></div>
+                      <input type="range" class="fl-tune-slider no-drag" min="0" max="100" step="5"
+                             ng-model="ecu.gearLimits[0]" ng-change="applyBoostCurve()">
+                    </div>
+                    <span class="fl-tune-val">{{ (+ecu.gearLimits[0]).toFixed(0) }}%</span>
+                  </div>
+                  <div class="fl-tune-row">
+                    <span class="fl-tune-label" data-tip="Maximum boost in Gear 2 as % of target curve. Gear 3+ = full target.">Gear 2</span>
+                    <div class="fl-tune-slider-wrap">
+                      <div class="fl-tune-track-bg"></div>
+                      <div class="fl-tune-track-fill" style="width:{{ ecu.gearLimits[1] }}%"></div>
+                      <input type="range" class="fl-tune-slider no-drag" min="0" max="100" step="5"
+                             ng-model="ecu.gearLimits[1]" ng-change="applyBoostCurve()">
+                    </div>
+                    <span class="fl-tune-val">{{ (+ecu.gearLimits[1]).toFixed(0) }}%</span>
+                  </div>
+                  <div style="font-size:7px;color:var(--text-3);padding:1px 6px;opacity:0.6;">Gear 3+ = 100% target</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ── TIMING / IGNITION CURVE ─────────────────────────── -->
+            <div class="fl-tune-category">
+              <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;">
+                <span style="flex:1">Ignition Curve</span>
+                <span style="font-size:8px;color:var(--text-3);" data-tip="Degrees from stock MBT timing. 0=stock, +10°=advance (more torque), -10°=retard (knock safety).">° advance</span>
+                <button class="fl-btn" style="height:16px;font-size:8px;padding:0 6px;"
+                        ng-class="{'fl-btn--accent': ecu.timingEnabled}"
+                        ng-click="ecu.timingEnabled=!ecu.timingEnabled; applyTimingCurve()">
+                  {{ ecu.timingEnabled ? 'On' : 'Off' }}
+                </button>
+              </div>
+
+              <div class="fl-curve-wrap" style="opacity:{{ ecu.timingEnabled ? 1 : 0.45 }}">
+                <div class="fl-curve-grid">
+                  <svg class="fl-curve-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <!-- 0° reference line (center): y = 74 - (10/20)*60 = 44 -->
+                    <line x1="0" y1="44" x2="100" y2="44" stroke="rgba(255,255,255,0.15)"
+                          stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="3,3"/>
+                    <polyline ng-attr-points="{{ timingPolyline() }}" stroke="#4fc3f7" stroke-width="2"
+                              vector-effect="non-scaling-stroke" fill="none" opacity="0.65"/>
+                  </svg>
+                  <div class="fl-curve-col" ng-repeat="(i, rpm) in [1000,2000,3000,4500,6000,7500] track by $index">
+                    <span class="fl-curve-val" style="color:#4fc3f7;">{{ (+ecu.timingCurve[$index] >= 0 ? '+' : '') + (+ecu.timingCurve[$index]).toFixed(0) + '°' }}</span>
+                    <div class="fl-curve-slider-area">
+                      <input type="range" class="fl-curve-slider fl-curve-slider--timing no-drag"
+                             orient="vertical" min="-10" max="10" step="0.5"
+                             ng-model="ecu.timingCurve[$index]" ng-change="applyTimingCurve()">
+                    </div>
+                    <span class="fl-curve-rpm">{{ rpm >= 1000 ? (rpm/1000).toFixed(rpm%1000===0?0:1)+'k' : rpm }}</span>
+                  </div>
+                </div>
+                <div class="fl-curve-yaxis">
+                  <span>+10°</span>
+                  <span>0°</span>
+                  <span>-10°</span>
+                </div>
+                <div style="font-size:7px;color:var(--text-3);text-align:right;padding:1px 4px 0 0;opacity:0.6;">° advance / retard</div>
+              </div>
+
+              <!-- ── Boost Retard Table (FuelTech style) — only shown if turbo ── -->
+              <div ng-if="ecu.hasTurbo === true">
+                <div class="fl-tune-cat-header" style="display:flex;align-items:center;gap:6px;margin-top:8px;opacity:{{ ecu.timingEnabled ? 1 : 0.45 }}">
+                  <span style="flex:1;color:#ff8c42;">Boost Retard</span>
+                  <span style="font-size:7px;color:var(--text-3);" data-tip="Degrees of timing retard applied based on boost pressure. Protects against knock at high boost. Added on top of the advance table.">° retard / psi</span>
+                </div>
+                <div class="fl-curve-wrap" style="opacity:{{ ecu.timingEnabled ? 1 : 0.45 }}">
+                  <div class="fl-curve-grid">
+                    <svg class="fl-curve-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <polyline ng-attr-points="{{ boostRetardPolyline() }}" stroke="#ff6b35" stroke-width="2"
+                                vector-effect="non-scaling-stroke" fill="none" opacity="0.7"/>
+                    </svg>
+                    <div class="fl-curve-col" ng-repeat="(i, psi) in [0,5,10,15,20] track by $index">
+                      <span class="fl-curve-val" style="color:#ff8c42;">{{ (+ecu.boostRetardCurve[$index]).toFixed(0) }}°</span>
+                      <div class="fl-curve-slider-area">
+                        <input type="range" class="fl-curve-slider fl-curve-slider--retard no-drag"
+                               orient="vertical" min="0" max="20" step="0.5"
+                               ng-model="ecu.boostRetardCurve[$index]" ng-change="applyTimingCurve()">
+                      </div>
+                      <span class="fl-curve-rpm">{{ psi }}psi</span>
+                    </div>
+                  </div>
+                  <div class="fl-curve-yaxis">
+                    <span>20°</span>
+                    <span>10°</span>
+                    <span>0°</span>
+                  </div>
+                  <div style="font-size:7px;color:var(--text-3);text-align:right;padding:1px 4px 0 0;opacity:0.6;">° retard at boost</div>
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
         <!-- end ECU TAB -->
@@ -2707,6 +3111,8 @@ label,
           </div>
         </div>
         <!-- end PRESETS TAB -->
+
+
 
       </div>
     </div>

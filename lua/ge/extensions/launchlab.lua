@@ -5,6 +5,8 @@
 
 local M = {}
 
+local jbeamIO = require('jbeam/io')
+
 -- ─── Constants ───────────────────────────────────────────────────────────────
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
@@ -39,13 +41,21 @@ local _lastKnownVehicleId = nil  -- detect vehicle switches without a respawn
 local _vehicleKey         = nil  -- stable cross-session key: mainPartName_configName
 local _lastTCConfig        = nil   -- last TC config JSON; saved to disk, re-sent after respawn
 local _lastConverterConfig = nil   -- last converter config JSON; re-sent after respawn
+local _lastTwoStepConfig   = nil   -- last two-step config JSON; re-sent after respawn
+local _respawnTwoStepResendTimer = nil
+local _lltbActive        = false  -- last forwarded LLT state
+local _lltbResendTimer   = 0
+local _lastBumpTime      = 0.1    -- transbrake bump duration in seconds
 local forceRefresh       = false
 local injectLastWallT    = 0
 local geTickLastWallT    = 0
+local _lastDetPrio       = nil
 local lastBeamDetect     = nil
 local lastBeamDetectVehId = nil
 local beamDetectReq      = { vehId = nil, t = -1e9 }
 local requestSuspensionBeamDetect  -- forward declaration
+local _ensureConverterLoaded       -- forward declaration
+local _ensureEcuLoaded             -- forward declaration
 local LOG_COLS = {
   "distance_m",
   "shockFL_m",
@@ -246,7 +256,9 @@ local SETTINGS_PATH = "temp/launchlab/settings.json"
 local function _saveSettings()
   pcall(function() FS:directoryCreate('temp/launchlab') end)
   local s = {
-    tcConfig  = _lastTCConfig,
+    tcConfig      = _lastTCConfig,
+    twoStepConfig = _lastTwoStepConfig,
+    bumpTime      = _lastBumpTime,
     logMaster            = logState.masterEnabled,
     logAutoStart         = logState.autoStartOnTransbrake,
     logStopOnBrake       = logState.stopOnBrake,
@@ -263,7 +275,9 @@ local _settingsDirty = true  -- send to UI once after load
 local function _loadSettings()
   local ok, s = pcall(jsonReadFile, SETTINGS_PATH)
   if not ok or type(s) ~= "table" then return end
-  if type(s.tcConfig) == "string" then _lastTCConfig = s.tcConfig end
+  if type(s.tcConfig)      == "string" then _lastTCConfig      = s.tcConfig      end
+  if type(s.twoStepConfig) == "string" then _lastTwoStepConfig = s.twoStepConfig end
+  if type(s.bumpTime)      == "number" then _lastBumpTime      = math.max(0.02, math.min(1.0, s.bumpTime)) end
   if type(s.logMaster)         == "boolean" then logState.masterEnabled          = s.logMaster        end
   if type(s.logAutoStart)      == "boolean" then logState.autoStartOnTransbrake  = s.logAutoStart     end
   if type(s.logStopOnBrake)    == "boolean" then logState.stopOnBrake            = s.logStopOnBrake   end
@@ -469,6 +483,7 @@ local function calculate(packet)
 
   local side, Uc, Ua, Lc, La = nil, nil, nil, nil, nil
   local upperLenIn, lowerLenIn, upperDeg, lowerDeg = nil, nil, nil, nil
+  local _detPrio = nil  -- which priority set the geometry
   local sel    = type(packet.launchlabSel)    == "table" and packet.launchlabSel    or nil
   local barPts = type(packet.launchlabBarPts) == "table" and packet.launchlabBarPts or nil
 
@@ -491,10 +506,12 @@ local function calculate(packet)
       end
       upperDeg = angleDegWrapped(Uc, Ua)
       lowerDeg = angleDegWrapped(Lc, La)
+      _detPrio = "1:barPts"
     end
   end
 
   -- Priority 2: explicit node selection
+  local selOtherSideGeom = nil  -- for storing the other side from sel.otherSide
   if (not side) and sel and sel.rx2 and sel.ax4 and sel.rx1 and sel.axsh then
     local rx2  = safeNode(nodes, sel.rx2)
     local ax4  = safeNode(nodes, sel.ax4)
@@ -507,6 +524,128 @@ local function calculate(packet)
       lowerLenIn = dist3DIn(rx1, axsh)
       upperDeg   = angleDegWrapped(Uc, Ua)
       lowerDeg   = angleDegWrapped(Lc, La)
+      _detPrio = "2:sel(" .. tostring(sel.rx2) .. "," .. tostring(sel.ax4) .. "," .. tostring(sel.rx1) .. "," .. tostring(sel.axsh) .. ")"
+    end
+    -- Build the other side if available
+    local os = sel.otherSide
+    if os and os.rx2 and os.ax4 and os.rx1 and os.axsh then
+      local oRx2  = safeNode(nodes, os.rx2)
+      local oAx4  = safeNode(nodes, os.ax4)
+      local oRx1  = safeNode(nodes, os.rx1)
+      local oAxsh = safeNode(nodes, os.axsh)
+      if oRx2 and oAx4 and oRx1 and oAxsh then
+        selOtherSideGeom = buildSideGeom(oRx2, oAx4, oRx1, oAxsh)
+        selOtherSideGeom._side = os.side
+      end
+    end
+  end
+
+  -- Priority 2.5: Adjustable4Link external mod (flrx* chassis + flax4*/flaxsh* axle)
+  if not side then
+    local flrx2l  = safeNode(nodes,"flrx2l");  local flax4l  = safeNode(nodes,"flax4l")
+    local flrx1l  = safeNode(nodes,"flrx1l");  local flaxshl = safeNode(nodes,"flaxshl")
+    local flrx2r  = safeNode(nodes,"flrx2r");  local flax4r  = safeNode(nodes,"flax4r")
+    local flrx1r  = safeNode(nodes,"flrx1r");  local flaxshr = safeNode(nodes,"flaxshr")
+    local haveFL  = flrx2l and flax4l and flrx1l and flaxshl
+    local haveFR  = flrx2r and flax4r and flrx1r and flaxshr
+    if haveFL or haveFR then
+      side = haveFL and "L" or "R"
+      if haveFL then
+        Uc, Ua, Lc, La = ptsSide(flrx2l, flax4l, flrx1l, flaxshl)
+        upperLenIn = dist3DIn(flrx2l, flax4l);  lowerLenIn = dist3DIn(flrx1l, flaxshl)
+      else
+        Uc, Ua, Lc, La = ptsSide(flrx2r, flax4r, flrx1r, flaxshr)
+        upperLenIn = dist3DIn(flrx2r, flax4r);  lowerLenIn = dist3DIn(flrx1r, flaxshr)
+      end
+      upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+      _detPrio = "2.5:Adj4Link"
+    end
+  end
+
+  -- Priority 2.6: Race Truck on Back Half Frame (4LinkUpper* chassis + flax4*/flaxsh* axle)
+  if not side then
+    local bhUR = safeNode(nodes,"4LinkUpperRight"); local bhAR = safeNode(nodes,"flax4r")
+    local bhLR = safeNode(nodes,"4LinkLowerRight"); local bhSR = safeNode(nodes,"flaxshr")
+    local bhUL = safeNode(nodes,"4LinkUpperLeft");  local bhAL = safeNode(nodes,"flax4l")
+    local bhLL = safeNode(nodes,"4LinkLowerLeft");  local bhSL = safeNode(nodes,"flaxshl")
+    local haveBHL = bhUL and bhAL and bhLL and bhSL
+    local haveBHR = bhUR and bhAR and bhLR and bhSR
+    if haveBHL or haveBHR then
+      side = haveBHL and "L" or "R"
+      if haveBHL then
+        Uc, Ua, Lc, La = ptsSide(bhUL, bhAL, bhLL, bhSL)
+        upperLenIn = dist3DIn(bhUL, bhAL);  lowerLenIn = dist3DIn(bhLL, bhSL)
+      else
+        Uc, Ua, Lc, La = ptsSide(bhUR, bhAR, bhLR, bhSR)
+        upperLenIn = dist3DIn(bhUR, bhAR);  lowerLenIn = dist3DIn(bhLR, bhSR)
+      end
+      upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+      _detPrio = "2.6:BackHalf"
+    end
+  end
+
+  -- Priority 2.7: Pro Drag 4-Link (axsr1l/r are the upper link axle ends)
+  if not side then
+    local pd_rx2l  = safeNode(nodes,"rx2l");   local pd_axsr1l = safeNode(nodes,"axsr1l")
+    local pd_rx1l  = safeNode(nodes,"rx1l");   local pd_axshl  = safeNode(nodes,"axshl")
+    local pd_rx2r  = safeNode(nodes,"rx2r");   local pd_axsr1r = safeNode(nodes,"axsr1r")
+    local pd_rx1r  = safeNode(nodes,"rx1r");   local pd_axshr  = safeNode(nodes,"axshr")
+    local pdL = pd_rx2l and pd_axsr1l and pd_rx1l and pd_axshl
+    local pdR = pd_rx2r and pd_axsr1r and pd_rx1r and pd_axshr
+    if pdL or pdR then
+      side = pdL and "L" or "R"
+      if pdL then
+        Uc, Ua, Lc, La = ptsSide(pd_rx2l, pd_axsr1l, pd_rx1l, pd_axshl)
+        upperLenIn = dist3DIn(pd_rx2l, pd_axsr1l);  lowerLenIn = dist3DIn(pd_rx1l, pd_axshl)
+      else
+        Uc, Ua, Lc, La = ptsSide(pd_rx2r, pd_axsr1r, pd_rx1r, pd_axshr)
+        upperLenIn = dist3DIn(pd_rx2r, pd_axsr1r);  lowerLenIn = dist3DIn(pd_rx1r, pd_axshr)
+      end
+      upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+      _detPrio = "2.7:ProDrag"
+    end
+  end
+
+  -- Priority 2.8: Slammed 4-Link (axsr1+axsr12 single nodes, rx12r = left upper chassis)
+  if not side then
+    local sl_axsr12 = safeNode(nodes,"axsr12")
+    local sl_rx12r  = safeNode(nodes,"rx12r")
+    if sl_axsr12 and sl_rx12r then
+      -- Right side: rx2r→axsr1, Left side: rx12r→axsr12
+      local sl_rx2r  = safeNode(nodes,"rx2r"); local sl_axsr1  = safeNode(nodes,"axsr1")
+      local sl_rx1r  = safeNode(nodes,"rx1r"); local sl_axshr  = safeNode(nodes,"axshr")
+      local sl_rx1l  = safeNode(nodes,"rx1l"); local sl_axshl  = safeNode(nodes,"axshl")
+      local haveR = sl_rx2r and sl_axsr1 and sl_rx1r and sl_axshr
+      local haveL = sl_rx12r and sl_axsr12 and sl_rx1l and sl_axshl
+      if haveR or haveL then
+        side = haveR and "R" or "L"
+        if haveR then
+          Uc, Ua, Lc, La = ptsSide(sl_rx2r, sl_axsr1, sl_rx1r, sl_axshr)
+          upperLenIn = dist3DIn(sl_rx2r, sl_axsr1); lowerLenIn = dist3DIn(sl_rx1r, sl_axshr)
+        else
+          Uc, Ua, Lc, La = ptsSide(sl_rx12r, sl_axsr12, sl_rx1l, sl_axshl)
+          upperLenIn = dist3DIn(sl_rx12r, sl_axsr12); lowerLenIn = dist3DIn(sl_rx1l, sl_axshl)
+        end
+        upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+        _detPrio = "2.8:Slammed"
+      end
+    end
+  end
+
+  -- Priority 2.9: AFM 4-Link (axsr1 single node, no L/R suffix, right side only)
+  if not side then
+    local afm_axsr1 = safeNode(nodes,"axsr1")
+    if afm_axsr1 and not safeNode(nodes,"axsr1r") and not safeNode(nodes,"axsr12") then
+      local afm_rx2r  = safeNode(nodes,"rx2r")
+      local afm_rx1r  = safeNode(nodes,"rx1r")
+      local afm_axshr = safeNode(nodes,"axshr")
+      if afm_rx2r and afm_rx1r and afm_axshr then
+        side = "R"
+        Uc, Ua, Lc, La = ptsSide(afm_rx2r, afm_axsr1, afm_rx1r, afm_axshr)
+        upperLenIn = dist3DIn(afm_rx2r, afm_axsr1); lowerLenIn = dist3DIn(afm_rx1r, afm_axshr)
+        upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+        _detPrio = "2.9:AFM"
+      end
     end
   end
 
@@ -515,11 +654,11 @@ local function calculate(packet)
     local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"flrx2l") or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
     local ax4l  = safeNode(nodes,"ax4l")  or safeNode(nodes,"flax4l")
     local rx1l  = safeNode(nodes,"rx1l")  or safeNode(nodes,"flrx1l") or safeNode(nodes,"rs2l")
-    local axshl = safeNode(nodes,"axshl") or safeNode(nodes,"flaxshl")
+    local axshl = safeNode(nodes,"ax3l")  or safeNode(nodes,"axshl")  or safeNode(nodes,"flaxshl")
     local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"flrx2r") or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
     local ax4r  = safeNode(nodes,"ax4r")  or safeNode(nodes,"flax4r")
     local rx1r  = safeNode(nodes,"rx1r")  or safeNode(nodes,"flrx1r") or safeNode(nodes,"rs2r")
-    local axshr = safeNode(nodes,"axshr") or safeNode(nodes,"flaxshr")
+    local axshr = safeNode(nodes,"ax3r")  or safeNode(nodes,"axshr")  or safeNode(nodes,"flaxshr")
     local haveL = rx2l and ax4l and rx1l and axshl
     local haveR = rx2r and ax4r and rx1r and axshr
     if haveL or haveR then
@@ -532,7 +671,13 @@ local function calculate(packet)
         upperLenIn = dist3DIn(rx2r, ax4r);  lowerLenIn = dist3DIn(rx1r, axshr)
       end
       upperDeg = angleDegWrapped(Uc, Ua);  lowerDeg = angleDegWrapped(Lc, La)
+      _detPrio = "3:Standard"
     end
+  end
+
+  if _detPrio ~= _lastDetPrio then
+    log("I", "launchlab.geo", "detection: prio=" .. tostring(_detPrio) .. " side=" .. tostring(side) .. " sel=" .. tostring(sel and sel.rx2 or "nil"))
+    _lastDetPrio = _detPrio
   end
 
   local ic = (Uc and Ua and Lc and La) and intersectYZ(Uc, Ua, Lc, La) or nil
@@ -548,21 +693,15 @@ local function calculate(packet)
       sideGeom.R = buildSideGeom(ur.chassis, ur.axle, lr.chassis, lr.axle)
     end
   end
-  if not (sideGeom.L and sideGeom.R) then
-    local rx2l  = safeNode(nodes,"rx2l")  or safeNode(nodes,"flrx2l") or safeNode(nodes,"f6ll") or safeNode(nodes,"f6l") or safeNode(nodes,"f6L")
-    local ax4l  = safeNode(nodes,"ax4l")  or safeNode(nodes,"flax4l")
-    local rx1l  = safeNode(nodes,"rx1l")  or safeNode(nodes,"flrx1l") or safeNode(nodes,"rs2l")
-    local axshl = safeNode(nodes,"axshl") or safeNode(nodes,"flaxshl")
-    local rx2r  = safeNode(nodes,"rx2r")  or safeNode(nodes,"flrx2r") or safeNode(nodes,"f6rr") or safeNode(nodes,"f6r") or safeNode(nodes,"f6R")
-    local ax4r  = safeNode(nodes,"ax4r")  or safeNode(nodes,"flax4r")
-    local rx1r  = safeNode(nodes,"rx1r")  or safeNode(nodes,"flrx1r") or safeNode(nodes,"rs2r")
-    local axshr = safeNode(nodes,"axshr") or safeNode(nodes,"flaxshr")
-    if not sideGeom.L and rx2l and ax4l and rx1l and axshl then sideGeom.L = buildSideGeom(rx2l,ax4l,rx1l,axshl) end
-    if not sideGeom.R and rx2r and ax4r and rx1r and axshr then sideGeom.R = buildSideGeom(rx2r,ax4r,rx1r,axshr) end
-  end
   if side and Uc and Ua and Lc and La and not sideGeom[side] then
     sideGeom[side] = { Uc=Uc, Ua=Ua, Lc=Lc, La=La,
       upperLenIn=upperLenIn, lowerLenIn=lowerLenIn, upperDeg=upperDeg, lowerDeg=lowerDeg, ic=ic }
+  end
+  -- Insert other-side geometry from sel.otherSide if available
+  if selOtherSideGeom and selOtherSideGeom._side and not sideGeom[selOtherSideGeom._side] then
+    local oSide = selOtherSideGeom._side
+    selOtherSideGeom._side = nil
+    sideGeom[oSide] = selOtherSideGeom
   end
   if not (sideGeom.L or sideGeom.R) then sideGeom = nil end
 
@@ -656,6 +795,7 @@ local function calculate(packet)
     autoCogOk        = packet.autoCogOk,
     cogMethod        = packet.cogMethod,
     launchlabSel     = packet.launchlabSel,
+    _detPrio         = _detPrio,
     ic               = pt(icForAntiSquat or ic),
     dsFrom           = pt(dsFrom),
     dsTo             = pt(dsTo),
@@ -730,10 +870,17 @@ end
 local function buildLogRow(packet, now, shock)
   if type(packet) ~= "table" then return nil end
   shock = type(shock) == "table" and shock or {}
-  local calc = nil
   local throttleInput = tonumber(packet.throttleInput)
-  local ok, res = pcall(calculate, packet)
-  if ok then calc = res end
+  -- Reuse the cached geometry result when available (same vehicleId).
+  -- calculate() is expensive (IC math, all priority checks) and is also called
+  -- from onUpdate; no need to run it a second time for the same packet.
+  local calc
+  if lastCalc and type(lastCalc) == "table" and lastCalc.vehicleId == packet.vehicleId then
+    calc = lastCalc
+  else
+    local ok, res = pcall(calculate, packet)
+    if ok then calc = res; lastCalc = res end
+  end
   return {
     t = math.max(0, (now or 0) - (logState.startWallT or 0)),
     distance_m = logState.distanceM,
@@ -781,8 +928,13 @@ local function sampleLog(packet)
   local dt = nil
   if logState.lastSampleWallT then
     dt = now - logState.lastSampleWallT
-    if dt > 0 and dt < 0.5 then
-      logState.distanceM = logState.distanceM + math.abs(tonumber(packet.speedMS) or 0) * dt
+    if dt > 0 then
+      -- Always accumulate distance, but clamp dt so a single stutter frame
+      -- (e.g. loading pause > 0.5 s) doesn't produce an unrealistic distance spike.
+      logState.distanceM = logState.distanceM + math.abs(tonumber(packet.speedMS) or 0) * math.min(dt, 0.5)
+      -- Suppress shock velocity for stutter frames — the large dt would yield
+      -- unrealistically small velocity values that pollute the shock data.
+      if dt >= 0.5 then dt = nil end
     else
       dt = nil
     end
@@ -814,7 +966,14 @@ local function ensureCollectorLoaded()
   veh:queueLuaCommand([[
     if extensions and extensions.load then
       if not extensions.launchlabCollector then
-        pcall(function() extensions.load("launchlabCollector") end)
+        local ok, err = pcall(function() extensions.load("launchlabCollector") end)
+        if not ok then
+          log("E", "launchlabCollector", "LOAD FAILED: " .. tostring(err))
+        elseif extensions.launchlabCollector then
+          log("I", "launchlabCollector", "loaded OK")
+        else
+          log("W", "launchlabCollector", "load returned ok but extension not present")
+        end
       end
     end
   ]])
@@ -858,6 +1017,7 @@ end
 local lastTCState        = nil
 local lastConverterState = nil  -- {hasConverter=bool, reason=string}
 local lastConverterLive  = nil  -- live telemetry from launchlabConverterVeh
+local lastEngineData     = nil  -- engine torque curve data (low-frequency)
 local lastEcuState       = nil  -- {hasEngine, origMaxRPM, origMaxTorqueNm, idleRPM, ...}
 function M.onLaunchlabTCState(data)
   if type(data) ~= "table" then return end
@@ -871,7 +1031,14 @@ end
 
 function M.onLaunchlabConverterLive(data)
   if type(data) ~= "table" then return end
+  -- Inject GE-side patch info so the debug box can verify the new code is active
+  data.gePatchVer = 2
   lastConverterLive = data
+end
+
+function M.onLaunchlabEngineData(data)
+  if type(data) ~= "table" then return end
+  lastEngineData = data
 end
 
 function M.onLaunchlabDataCollected(data)
@@ -901,6 +1068,7 @@ function M.onLaunchlabDataCollected(data)
     -- inherit stale data from the previous vehicle.
     lastConverterState   = nil
     lastConverterLive    = nil
+    lastEngineData       = nil
     lastEcuState         = nil
   elseif lastBeamDetect == nil then
     requestSuspensionBeamDetect(false)
@@ -954,6 +1122,8 @@ function M.onLaunchlabBarBeamDetect() end  -- handled by the collector side
 -- TC config is re-sent after veh:respawn() in applyTuningVars
 local _respawnTCResendTimer        = nil
 local _lastEcuConfig               = nil  -- last ECU JSON, re-sent after respawn
+local _lastEcuBoostConfig          = nil  -- last boost curve JSON
+local _lastEcuIgnitionConfig       = nil  -- last ignition curve JSON
 local _respawnEcuResendTimer       = nil
 local _respawnConverterResendTimer = nil
 
@@ -970,7 +1140,67 @@ function M.onScenarioRestarted(scenario)
   end
 end
 
+-- Called by BeamNG's extensions.hook("ll_transbrake", val) when the bound key is pressed/released
+function M.ll_transbrake(val)
+  _lltbActive = (tonumber(val) or 0) >= 0.5
+  local veh = be and be:getPlayerVehicle(0)
+  if veh then
+    be:queueObjectLua(veh:getID(), string.format(
+      'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setLLTBState then extensions.launchlabCollector.setLLTBState(%s) end',
+      tostring(_lltbActive)
+    ))
+  end
+end
+
+-- Called by BeamNG when the ll_bump key is pressed
+function M.ll_bump(val)
+  if (tonumber(val) or 0) < 0.5 then return end
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  -- Try native bumpbox controller first (e.g. kzn_foxbody), else use launchlab bump
+  be:queueObjectLua(veh:getID(), [[
+    local bb = controller and controller.getControllerSafe and controller.getControllerSafe('bumpbox')
+    if bb and bb.bumpForward then
+      bb.bumpForward()
+    elseif extensions and extensions.launchlabCollector and extensions.launchlabCollector.llBumpPress then
+      extensions.launchlabCollector.llBumpPress()
+    end
+  ]])
+end
+
+function M.setLLTBBumpTime(t)
+  t = math.max(0.02, math.min(1.0, tonumber(t) or 0.1))
+  _lastBumpTime = t
+  _saveSettings()
+  local veh = be and be:getPlayerVehicle(0)
+  if veh then
+    be:queueObjectLua(veh:getID(), string.format(
+      'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setLLTBBumpTime then extensions.launchlabCollector.setLLTBBumpTime(%f) end',
+      t
+    ))
+  end
+end
+
 function M.onUpdate(dt)
+  -- Periodically resend LLT state so vehicle reload (Ctrl+R) picks it up within ~100ms
+  _lltbResendTimer = _lltbResendTimer + (dt or 0)
+  if _lltbResendTimer >= 0.1 then
+    _lltbResendTimer = 0
+    local veh = be and be:getPlayerVehicle(0)
+    if veh then
+      if _lltbActive then
+        be:queueObjectLua(veh:getID(),
+          'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setLLTBState then extensions.launchlabCollector.setLLTBState(true) end'
+        )
+      end
+      -- Always resend bump time so vehicle reload gets the saved value
+      be:queueObjectLua(veh:getID(), string.format(
+        'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setLLTBBumpTime then extensions.launchlabCollector.setLLTBBumpTime(%f) end',
+        _lastBumpTime
+      ))
+    end
+  end
+
   local ok, err = pcall(function()
     ensureCollectorLoaded()
     requestCollectorTick(dt)
@@ -1003,18 +1233,30 @@ function M.onUpdate(dt)
     end
   end
 
-  -- Re-send ECU timing config after respawn
+  -- Re-send ECU config after respawn
   if _respawnEcuResendTimer then
     _respawnEcuResendTimer = _respawnEcuResendTimer - (dt or 0)
     if _respawnEcuResendTimer <= 0 then
       _respawnEcuResendTimer = nil
-      if _lastEcuConfig then
-        local veh = be and be:getPlayerVehicle(0)
-        if veh then
-          _ensureEcuLoaded(veh)
+      local veh = be and be:getPlayerVehicle(0)
+      if veh then
+        _ensureEcuLoaded(veh)
+        if _lastEcuConfig then
           be:queueObjectLua(veh:getID(), string.format(
             'if extensions and extensions.launchlabEcu and extensions.launchlabEcu.applyTimingTable then extensions.launchlabEcu.applyTimingTable(%q) end',
             _lastEcuConfig
+          ))
+        end
+        if _lastEcuBoostConfig then
+          be:queueObjectLua(veh:getID(), string.format(
+            'if extensions and extensions.launchlabEcu and extensions.launchlabEcu.applyBoostCurve then extensions.launchlabEcu.applyBoostCurve(%q) end',
+            _lastEcuBoostConfig
+          ))
+        end
+        if _lastEcuIgnitionConfig then
+          be:queueObjectLua(veh:getID(), string.format(
+            'if extensions and extensions.launchlabEcu and extensions.launchlabEcu.applyIgnitionCurve then extensions.launchlabEcu.applyIgnitionCurve(%q) end',
+            _lastEcuIgnitionConfig
           ))
         end
       end
@@ -1027,25 +1269,28 @@ function M.onUpdate(dt)
     if _respawnConverterResendTimer <= 0 then
       _respawnConverterResendTimer = nil
       if _lastConverterConfig then
+        M.setConverterConfig(_lastConverterConfig)
+      end
+    end
+  end
+
+  -- Re-send two-step config after respawn
+  if _respawnTwoStepResendTimer then
+    _respawnTwoStepResendTimer = _respawnTwoStepResendTimer - (dt or 0)
+    if _respawnTwoStepResendTimer <= 0 then
+      _respawnTwoStepResendTimer = nil
+      if _lastTwoStepConfig then
         local veh = be and be:getPlayerVehicle(0)
         if veh then
-          veh:queueLuaCommand([[
-            if extensions and extensions.load then
-              if not extensions.launchlabConverterVeh then
-                pcall(function() extensions.load("launchlabConverterVeh") end)
-              end
-            end
-          ]])
           be:queueObjectLua(veh:getID(), string.format(
-            'if extensions and extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.setConfig then extensions.launchlabConverterVeh.setConfig(%q) end',
-            _lastConverterConfig
+            'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setTwoStepConfig then extensions.launchlabCollector.setTwoStepConfig(%q) end',
+            _lastTwoStepConfig
           ))
         end
       end
     end
   end
 
-  -- guihooks bridge: always in its own pcall, isolated from logic errors above
   _uiSendTimer = _uiSendTimer + (dt or 0)
   if _uiSendTimer >= _uiSendInterval then
     _uiSendTimer = 0
@@ -1079,18 +1324,18 @@ function M.onUpdate(dt)
       local base = lastCalc or { hasData = false }
       local payload = {}
       for k, v in pairs(base) do payload[k] = v end
-      payload.vehicleKey = _vehicleKey          -- stable cross-session key (nil until first packet)
-      payload.tuningVars = lastTuningVars  -- always present if vehicle has vars
+      payload.vehicleKey      = _vehicleKey
+      payload.tuningVars      = lastTuningVars
       payload.tc = lastTCState            -- traction control live state
       -- Torque converter: static state + live telemetry merged into one table
       local cvp = { hasConverter = lastConverterState and lastConverterState.hasConverter }
       if cvp.hasConverter and lastConverterLive then
-        cvp.inputRPM    = lastConverterLive.inputRPM
-        cvp.outputRPM   = lastConverterLive.outputRPM
-        cvp.speedRatio  = lastConverterLive.speedRatio
-        cvp.slipRPM     = lastConverterLive.slipRPM
-        cvp.lockupRatio = lastConverterLive.lockupRatio
-        cvp.efficiency  = lastConverterLive.efficiency
+        -- Copy ALL fields from the live packet to the UI payload.
+        -- This ensures new fields added in vehicle Lua or injected in GE
+        -- automatically propagate without needing explicit field-by-field copy.
+        for _k, _v in pairs(lastConverterLive) do
+          cvp[_k] = _v
+        end
       end
       payload.converter = cvp
       payload.ecu = lastEcuState  -- ECU engine state (may be nil until extension loads)
@@ -1100,6 +1345,7 @@ function M.onUpdate(dt)
         _vehicleKey = _vehicleKey or _buildVehicleKey()  -- ensure key is set before savedSettings fires
         payload.savedSettings = {
           tcConfig             = _lastTCConfig,
+          bumpTime             = _lastBumpTime,
           logMaster            = logState.masterEnabled,
           logAutoStart         = logState.autoStartOnTransbrake,
           logStopOnBrake       = logState.stopOnBrake,
@@ -1120,17 +1366,23 @@ function M.refresh()
   _loadSettings()   -- restore TC config + log options from disk after reload
   -- Re-send TC config to vehicle (may have been lost during GE reload)
   if _lastTCConfig then _respawnTCResendTimer = 0.3 end
-  if _lastEcuConfig then _respawnEcuResendTimer = 0.3 end
+  if _lastEcuConfig or _lastEcuBoostConfig or _lastEcuIgnitionConfig then _respawnEcuResendTimer = 0.3 end
   if _lastConverterConfig then _respawnConverterResendTimer = 0.5 end
+  if _lastTwoStepConfig then _respawnTwoStepResendTimer = 0.5 end
+  -- Always force-reload vehicle converter extension from disk so code changes take effect.
+  -- _lastConverterConfig may be nil after GE reload (module state is lost), but the vehicle
+  -- extension still needs fresh code loaded.  JS will re-send config via applyConverterConfig.
+  local veh = be and be:getPlayerVehicle(0)
+  if veh then _ensureConverterLoaded(veh) end
   forceRefresh = true
   triggerLogUpdate()
 end
 
 function M.reset()
-  lastPacket     = nil
-  lastCalc       = nil
-  lastTuningVars = nil
-  _tuningVarsDirty = true
+  lastPacket        = nil
+  lastCalc          = nil
+  lastTuningVars    = nil
+  _tuningVarsDirty  = true
   cfg.manualRearTire      = false
   cfg.manualFrontTire     = false
   cfg.manualWheelbase     = false
@@ -1158,11 +1410,11 @@ function M.setTuningVar(name, value)
   if type(value) ~= "number" then return end
   local playerVehicle = core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
   if not playerVehicle or not playerVehicle.config then return end
-  local cfg = playerVehicle.config
-  if not cfg.vars then cfg.vars = {} end
-  cfg.vars[name] = value
+  local vehCfg = playerVehicle.config
+  if not vehCfg.vars then vehCfg.vars = {} end
+  vehCfg.vars[name] = value
   local veh = be and be:getPlayerVehicle(0)
-  if veh then veh:respawn(serialize(cfg)) end
+  if veh then veh:respawn(serialize(vehCfg)) end
   _tuningVarsDirty = true
 end
 
@@ -1173,19 +1425,20 @@ function M.applyTuningVars(varsJson)
   if not ok or type(decoded) ~= "table" then return end
   local playerVehicle = core_vehicle_manager and core_vehicle_manager.getPlayerVehicleData()
   if not playerVehicle or not playerVehicle.config then return end
-  local cfg = playerVehicle.config
-  if not cfg.vars then cfg.vars = {} end
+  local vehCfg = playerVehicle.config
+  if not vehCfg.vars then vehCfg.vars = {} end
   for name, value in pairs(decoded) do
     if type(name) == "string" and type(value) == "number" then
-      cfg.vars[name] = value
+      vehCfg.vars[name] = value
     end
   end
   local veh = be and be:getPlayerVehicle(0)
-  if veh then veh:respawn(serialize(cfg)) end
+  if veh then veh:respawn(serialize(vehCfg)) end
   _tuningVarsDirty = true
   _respawnTCResendTimer  = 0.5  -- vehicle Lua has time to initialize before config is sent
-  if _lastEcuConfig then _respawnEcuResendTimer = 0.5 end
+  if _lastEcuConfig or _lastEcuBoostConfig or _lastEcuIgnitionConfig then _respawnEcuResendTimer = 0.5 end
   if _lastConverterConfig then _respawnConverterResendTimer = 0.7 end
+  if _lastTwoStepConfig then _respawnTwoStepResendTimer = 0.7 end
 end
 
 -- Send traction control config to vehicle extension
@@ -1203,14 +1456,12 @@ function M.setTractionConfig(jsonStr)
 end
 
 -- ─── Converter bridge ─────────────────────────────────────────────────────────
-local function _ensureConverterLoaded(veh)
+_ensureConverterLoaded = function(veh)
   veh:queueLuaCommand([[
     if extensions and extensions.load then
       if not extensions.launchlabConverterVeh then
         pcall(function() extensions.load("launchlabConverterVeh") end)
       end
-      -- Always ask the extension to (re-)send its state, whether just loaded or already loaded.
-      -- This is needed when requestConverterState() is called on an already-loaded extension.
       if extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.notifyState then
         extensions.launchlabConverterVeh.notifyState("requested")
       end
@@ -1219,18 +1470,38 @@ local function _ensureConverterLoaded(veh)
 end
 
 -- Send torque converter override config to the vehicle extension.
--- jsonStr: JSON with overrideEnabled, stallTorqueRatio, couplingAVRatio,
---          converterStiffness, converterDiameter, fluidDensity,
---          lockupClutchTorque, lockupClutchDampRatio
+-- The vehicle extension (v3+) handles per-tick enforcement via _overrideValues.
+-- Monkey-patching updateGFX doesn't work because BeamNG caches hook references
+-- at extension load time — changing the module table has no effect.
 function M.setConverterConfig(jsonStr)
   if type(jsonStr) ~= "string" then return end
   _lastConverterConfig = jsonStr
   local veh = be and be:getPlayerVehicle(0)
   if not veh then return end
   _ensureConverterLoaded(veh)
+
+  -- Pre-compute the minimum converterTorque cap from converter dimensions.
+  -- This ensures the BeamNG absorption clamp never limits the converter,
+  -- even if the vehicle Lua is an older version without the kFC-based cap fix.
+  local minCap = 0
+  local ok, cfg = pcall(jsonDecode, jsonStr)
+  if ok and cfg and cfg.overrideEnabled ~= false then
+    local d = tonumber(cfg.converterDiameter) or 0.3
+    local S = tonumber(cfg.converterStiffness) or 10
+    local density = tonumber(cfg.fluidDensity) or 844
+    local kFC = density * d * d * d * d * d
+    local kFPeak = 0.004 * S / (1 + S)
+    local maxAV = 15000 * math.pi / 30   -- conservative upper bound
+    minCap = kFPeak * kFC * maxAV * maxAV * 2.0
+  end
+
   be:queueObjectLua(veh:getID(), string.format(
-    'if extensions and extensions.launchlabConverterVeh and extensions.launchlabConverterVeh.setConfig then extensions.launchlabConverterVeh.setConfig(%q) end',
-    jsonStr
+    'if extensions and extensions.launchlabConverterVeh then ' ..
+    'local _m = extensions.launchlabConverterVeh; ' ..
+    'if _m.setConfig then _m.setConfig(%q) end; ' ..
+    'if _m._fixCap then _m._fixCap(%.1f) end ' ..
+    'end',
+    jsonStr, minCap
   ))
 end
 
@@ -1338,7 +1609,7 @@ end
 
 -- Ensure ecuController vehicle extension is loaded on the player vehicle.
 -- Always calls notifyState so we get fresh state whether just loaded or already present.
-local function _ensureEcuLoaded(veh)
+_ensureEcuLoaded = function(veh)
   veh:queueLuaCommand([[
     if extensions and extensions.load then
       if not extensions.launchlabEcu then
@@ -1373,9 +1644,37 @@ function M.applyEcuTiming(jsonStr)
   ))
 end
 
+-- Apply boost curve from UI. jsonStr: { enabled, points:[[rpm,psi],...] }
+function M.applyEcuBoost(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  _lastEcuBoostConfig = jsonStr
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  _ensureEcuLoaded(veh)
+  be:queueObjectLua(veh:getID(), string.format(
+    'if extensions and extensions.launchlabEcu and extensions.launchlabEcu.applyBoostCurve then extensions.launchlabEcu.applyBoostCurve(%q) end',
+    jsonStr
+  ))
+end
+
+-- Apply ignition/timing curve from UI. jsonStr: { enabled, points:[[rpm,coef],...] }
+function M.applyEcuIgnition(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  _lastEcuIgnitionConfig = jsonStr
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  _ensureEcuLoaded(veh)
+  be:queueObjectLua(veh:getID(), string.format(
+    'if extensions and extensions.launchlabEcu and extensions.launchlabEcu.applyIgnitionCurve then extensions.launchlabEcu.applyIgnitionCurve(%q) end',
+    jsonStr
+  ))
+end
+
 -- Reset ECU and restore original torque curve.
 function M.resetEcuTiming()
-  _lastEcuConfig = nil  -- clear persistence so respawn doesn't re-apply
+  _lastEcuConfig         = nil  -- clear persistence so respawn doesn't re-apply
+  _lastEcuBoostConfig    = nil
+  _lastEcuIgnitionConfig = nil
   _respawnEcuResendTimer = nil
   local veh = be and be:getPlayerVehicle(0)
   if not veh then return end
@@ -1390,6 +1689,43 @@ function M.requestEcuState()
   if not veh then return end
   lastEcuState = nil  -- clear stale state so JS waits for fresh reply
   _ensureEcuLoaded(veh)  -- always calls notifyState after load
+end
+
+-- ─── Two-step launch control bridge ──────────────────────────────────────────
+
+-- Receive two-step telemetry from vehicle extension and forward to UI.
+function M.onLaunchlabTwoStepState(data)
+  if type(data) ~= "table" then return end
+  -- If vehicle reports disabled but saved config wants it enabled, re-send (e.g. after vehicle reload)
+  if data.enabled == false and _lastTwoStepConfig and not _respawnTwoStepResendTimer then
+    local ok, saved = pcall(jsonDecode, _lastTwoStepConfig)
+    if ok and type(saved) == "table" and saved.enabled then
+      _respawnTwoStepResendTimer = 0.3
+    end
+  end
+  if guihooks then
+    guihooks.trigger("onLaunchlabTwoStepState", data)
+  end
+end
+
+function M.onLaunchlabLLTBState(data)
+  if type(data) ~= "table" then return end
+  if guihooks then
+    guihooks.trigger("onLaunchlabLLTBState", data)
+  end
+end
+
+-- Apply two-step config from UI. jsonStr: { enabled, launchRPM, cutStyle }
+function M.setTwoStepConfig(jsonStr)
+  if type(jsonStr) ~= "string" then return end
+  _lastTwoStepConfig = jsonStr
+  _saveSettings()
+  local veh = be and be:getPlayerVehicle(0)
+  if not veh then return end
+  be:queueObjectLua(veh:getID(), string.format(
+    'if extensions and extensions.launchlabCollector and extensions.launchlabCollector.setTwoStepConfig then extensions.launchlabCollector.setTwoStepConfig(%q) end',
+    jsonStr
+  ))
 end
 
 return M

@@ -658,7 +658,7 @@ local function updateGFX(dt)
   end
 
   if shiftCooldownTimer > 0 then
-    shiftCooldownTimer = math.max(0, shiftCooldownTimer - dt)
+    shiftCooldownTimer = math.max(0, shiftCooldownTimer - dtSafe)
   end
 
   local gearIndex = getGearIndex()
