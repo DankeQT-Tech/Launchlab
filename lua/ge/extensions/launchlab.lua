@@ -11,7 +11,7 @@ local _ltn12Ok, ltn12 = pcall(require, 'ltn12')
 local _socketOk, socket = pcall(require, 'socket')
 
 -- ─── Constants ───────────────────────────────────────────────────────────────
-local APP_VERSION          = "0.3.10"
+local APP_VERSION          = "0.3.11"
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
 local DEFAULT_CG_Z_M       = 0.50
@@ -284,6 +284,27 @@ local function _updaterActiveInstallInfo()
   return db
 end
 
+local function _updaterIsLaunchLabBasename(basename)
+  if type(basename) ~= "string" or basename == "" then return false end
+  basename = string.lower(basename)
+  return basename == "launchlab"
+    or basename == "launchlab.update"
+    or string.match(basename, "^launchlab %(%d+%)$") ~= nil
+    or string.startswith(basename, "launchlab-v")
+end
+
+local function _updaterLaunchLabZipPresent()
+  local files = FS:findFiles('/mods', '*', 0, false, false) or {}
+  for _, vpath in pairs(files) do
+    local lower = string.lower(tostring(vpath or ""))
+    local basename = lower:match("([^/]+)%.zip$")
+    if basename and _updaterIsLaunchLabBasename(basename) then
+      return true
+    end
+  end
+  return false
+end
+
 local function _updaterDevInstallPresent()
   local active = _updaterActiveInstallInfo()
   if active then
@@ -291,8 +312,9 @@ local function _updaterDevInstallPresent()
     local filetype = string.lower(tostring(active.stat and active.stat.filetype or ""))
     if filetype == "dir" then return true end
     if string.find(fullpath, "/mods/unpacked/launchlab", 1, true) then return true end
-    if filetype == "file" or string.find(fullpath, "/mods/launchlab.zip", 1, true) then return false end
+    if filetype == "file" then return false end
   end
+  if _updaterLaunchLabZipPresent() then return false end
   return FS:directoryExists('/mods/unpacked/launchlab') or FS:directoryExists('/mods/unpacked/LaunchLab')
 end
 
@@ -396,7 +418,7 @@ local function _updaterIsLaunchLabArchive(vpath)
   local lower = string.lower(vpath)
   local basename = lower:match("([^/]+)%.zip$")
   if not basename then return false end
-  return basename == "launchlab" or basename == "launchlab.update" or string.startswith(basename, "launchlab-v")
+  return _updaterIsLaunchLabBasename(basename)
 end
 
 local function _updaterListLaunchLabArchives()

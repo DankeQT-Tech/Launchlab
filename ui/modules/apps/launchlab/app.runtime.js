@@ -2,7 +2,7 @@
 'use strict';
 
 var _flAssetVersion = Date.now();
-var _LL_VERSION = '0.3.10';
+var _LL_VERSION = '0.3.11';
 var _LL_RELEASE_API = 'https://api.github.com/repos/DankeQT-Tech/LaunchLab-release/releases/latest';
 var _flTplUrl = '/ui/modules/apps/launchlab/app.html?v=' + _flAssetVersion;
 var _flLinkArmSvgUrl = '/ui/modules/apps/launchlab/assets/linkarm.svg?v=' + _flAssetVersion;
@@ -69,6 +69,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         releaseUrl: '',
         downloadUrl: '',
         checking: false,
+        checkedOnce: false,
         status: 'idle',
         message: '',
         error: '',
@@ -264,7 +265,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       function _updateUpdaterView() {
         var u = $scope.updater;
         u.busy = u.status === 'downloading' || u.status === 'installing' || u.status === 'reloading';
-        u.visible = !!(u.updateAvailable || u.busy || u.error || u.checking || u.needsReload);
+        u.visible = !!(u.checkedOnce || u.updateAvailable || u.busy || u.error || u.checking || u.needsReload);
         if (u.status === 'downloading') {
           u.progressText = u.progressPct > 0 ? ('Downloading ' + u.progressPct + '%') : 'Downloading';
           return;
@@ -285,24 +286,52 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           u.progressText = u.error;
           return;
         }
+        if (u.checkedOnce && !u.updateAvailable) {
+          u.progressText = 'Up to date';
+          return;
+        }
         u.progressText = '';
       }
 
-      function _fetchJson(url) {
+      function _fetchJson(url, timeoutMs) {
+        timeoutMs = Math.max(1000, Number(timeoutMs || 8000));
         if (window.fetch) {
-          return window.fetch(url, {
-            cache: 'no-store',
-            headers: {
-              'Accept': 'application/vnd.github+json'
-            }
-          }).then(function(response) {
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            return response.json();
+          return new Promise(function(resolve, reject) {
+            var done = false;
+            var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            var timer = setTimeout(function() {
+              if (done) return;
+              done = true;
+              try { if (controller) controller.abort(); } catch (e) {}
+              reject(new Error('Timeout'));
+            }, timeoutMs);
+            var opts = {
+              cache: 'no-store',
+              headers: {
+                'Accept': 'application/vnd.github+json'
+              }
+            };
+            if (controller) opts.signal = controller.signal;
+            window.fetch(url, opts).then(function(response) {
+              if (!response.ok) throw new Error('HTTP ' + response.status);
+              return response.json();
+            }).then(function(data) {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              resolve(data);
+            }).catch(function(err) {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              reject(err);
+            });
           });
         }
         return new Promise(function(resolve, reject) {
           var xhr = new XMLHttpRequest();
           xhr.open('GET', url, true);
+          xhr.timeout = timeoutMs;
           xhr.onreadystatechange = function() {
             if (xhr.readyState !== 4) return;
             if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 0) {
@@ -316,6 +345,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
             reject(new Error('HTTP ' + xhr.status));
           };
           xhr.onerror = function() { reject(new Error('Network error')); };
+          xhr.ontimeout = function() { reject(new Error('Timeout')); };
           xhr.send();
         });
       }
@@ -340,7 +370,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
         $scope.updater.error = '';
         $scope.updater.message = force ? 'Checking for updates' : '';
         _updateUpdaterView();
-        _fetchJson(_LL_RELEASE_API).then(function(data) {
+        _fetchJson(_LL_RELEASE_API, 8000).then(function(data) {
           var assets = Array.isArray(data && data.assets) ? data.assets : [];
           var latestTag = String(data && data.tag_name || '');
           var latestVersion = _llNormalizeVersion(latestTag || data && data.name);
@@ -356,18 +386,20 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
           _commitScope(function() {
             var hasUpdate = latestVersion && _llCompareVersions(latestVersion, _LL_VERSION) > 0;
             $scope.updater.checking = false;
+            $scope.updater.checkedOnce = true;
             $scope.updater.latestVersion = latestVersion;
             $scope.updater.latestTag = latestTag;
             $scope.updater.releaseUrl = releaseUrl;
             $scope.updater.downloadUrl = downloadUrl;
             $scope.updater.updateAvailable = !!hasUpdate;
-            $scope.updater.message = hasUpdate ? ('Update ' + latestVersion + ' available') : '';
+            $scope.updater.message = hasUpdate ? ('Update ' + latestVersion + ' available') : 'Up to date';
             $scope.updater.error = (!downloadUrl && hasUpdate) ? 'Missing download asset' : '';
             _updateUpdaterView();
           });
         }).catch(function(err) {
           _commitScope(function() {
             $scope.updater.checking = false;
+            $scope.updater.checkedOnce = true;
             $scope.updater.error = 'Update check failed';
             $scope.updater.message = err && err.message ? err.message : 'Unknown error';
             _updateUpdaterView();
@@ -5679,7 +5711,7 @@ angular.module('beamng.apps').directive('launchlab', ['$timeout', '$templateCach
       $timeout(function() {
         try { bngApi.engineLua('extensions.launchlab.requestUpdaterState()'); } catch (e) {}
         _checkForUpdates(false);
-      }, 250, false);
+      }, 250);
 
       $scope.$on('$destroy', function() {
         if (window._launchlabCadInvoke) delete window._launchlabCadInvoke;

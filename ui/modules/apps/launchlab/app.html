@@ -267,22 +267,25 @@ label,
   white-space:nowrap;
 }
 .fl-update-action {
+  min-width:46px;
   height:18px;
   padding:0 8px;
-  border-radius:999px;
-  border:1px solid rgba(255,152,67,0.28);
-  background:rgba(255,152,67,0.12);
-  color:rgba(255,226,194,0.92);
+  border-radius:var(--r-xs);
+  border:1px solid rgba(255,255,255,0.10);
+  background:rgba(255,255,255,0.045);
+  color:rgba(236,223,206,0.84);
   font-size:8px;
   font-weight:600;
-  letter-spacing:0.10em;
+  letter-spacing:0.08em;
   text-transform:uppercase;
-  transition:background 0.12s,border-color 0.12s,color 0.12s;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.03);
+  transition:background 0.12s,border-color 0.12s,color 0.12s, box-shadow 0.12s;
 }
 .fl-update-action:hover:not(:disabled) {
-  background:rgba(255,152,67,0.18);
-  border-color:rgba(255,152,67,0.45);
+  background:rgba(255,255,255,0.075);
+  border-color:rgba(255,214,167,0.18);
   color:var(--text);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.05);
 }
 .fl-update-action:disabled {
   opacity:0.45;
@@ -1779,6 +1782,13 @@ label,
                 ng-disabled="!updater.canAutoUpdate"
                 title="{{updater.canAutoUpdate ? 'Install latest LaunchLab release' : 'Auto update is disabled for unpacked/dev installs'}}">
           Install
+        </button>
+        <button type="button"
+                class="fl-update-action"
+                ng-if="!updater.updateAvailable && !updater.busy"
+                ng-click="checkForUpdates()"
+                title="Check for LaunchLab updates">
+          Check
         </button>
       </div>
       <button type="button" class="fl-minimize-btn" ng-click="minimized=!minimized" title="Minimize"
