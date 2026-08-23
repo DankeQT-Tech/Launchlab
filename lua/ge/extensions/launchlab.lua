@@ -11,7 +11,7 @@ local _ltn12Ok, ltn12 = pcall(require, 'ltn12')
 local _socketOk, socket = pcall(require, 'socket')
 
 -- ─── Constants ───────────────────────────────────────────────────────────────
-local APP_VERSION          = "0.3.8"
+local APP_VERSION          = "0.3.9"
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
 local DEFAULT_CG_Z_M       = 0.50
@@ -277,7 +277,22 @@ local function _setUpdaterState(status, message, extra)
   triggerUpdaterState()
 end
 
+local function _updaterActiveInstallInfo()
+  if not (core_modmanager and core_modmanager.getModDB) then return nil end
+  local db = core_modmanager.getModDB('launchlab') or core_modmanager.getModDB('LaunchLab')
+  if type(db) ~= "table" then return nil end
+  return db
+end
+
 local function _updaterDevInstallPresent()
+  local active = _updaterActiveInstallInfo()
+  if active then
+    local fullpath = string.lower(tostring(active.fullpath or ""))
+    local filetype = string.lower(tostring(active.stat and active.stat.filetype or ""))
+    if filetype == "dir" then return true end
+    if string.find(fullpath, "/mods/unpacked/launchlab", 1, true) then return true end
+    if filetype == "file" or string.find(fullpath, "/mods/launchlab.zip", 1, true) then return false end
+  end
   return FS:directoryExists('/mods/unpacked/launchlab') or FS:directoryExists('/mods/unpacked/LaunchLab')
 end
 

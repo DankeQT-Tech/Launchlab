@@ -2,7 +2,7 @@
 'use strict';
 
 var _flAssetVersion = Date.now();
-var _LL_VERSION = '0.3.8';
+var _LL_VERSION = '0.3.9';
 var _LL_RELEASE_API = 'https://api.github.com/repos/DankeQT-Tech/LaunchLab-release/releases/latest';
 var _flTplUrl = '/ui/modules/apps/launchlab/app.html?v=' + _flAssetVersion;
 var _flLinkArmSvgUrl = '/ui/modules/apps/launchlab/assets/linkarm.svg?v=' + _flAssetVersion;
