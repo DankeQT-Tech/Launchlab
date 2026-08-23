@@ -53,6 +53,31 @@ async function copyEntry(sourceRel, stageRel = sourceRel) {
   }
 }
 
+function minifyStylesheet(input, sourceRel, contextLabel = sourceRel) {
+  const result = new CleanCSS({ level: 1 }).minify(input);
+  if (result.errors.length) {
+    throw new Error(`clean-css failed for ${contextLabel}: ${result.errors.join('; ')}`);
+  }
+  return result.styles;
+}
+
+async function minifyHtmlPreservingInlineStyles(input, sourceRel) {
+  const styleBlocksMinified = input.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (match, attrs, css) => {
+    const minifiedCss = minifyStylesheet(css, sourceRel, `stylesheet block in ${sourceRel}`);
+    return `<style${attrs}>${minifiedCss}</style>`;
+  });
+
+  return minifyHtml(styleBlocksMinified, {
+    caseSensitive: true,
+    collapseWhitespace: false,
+    continueOnParseError: true,
+    keepClosingSlash: true,
+    minifyCSS: false,
+    removeAttributeQuotes: false,
+    removeComments: true,
+  });
+}
+
 async function transformTextFile(ext, input, sourceRel) {
   switch (ext) {
     case '.lua':
@@ -73,28 +98,10 @@ async function transformTextFile(ext, input, sourceRel) {
       return result.code;
     }
     case '.css': {
-      const result = new CleanCSS({ level: 1 }).minify(input);
-      if (result.errors.length) {
-        throw new Error(`clean-css failed for ${sourceRel}: ${result.errors.join('; ')}`);
-      }
-      return result.styles;
+      return minifyStylesheet(input, sourceRel);
     }
     case '.html':
-      return minifyHtml(input, {
-        caseSensitive: true,
-        collapseWhitespace: false,
-        continueOnParseError: true,
-        keepClosingSlash: true,
-        minifyCSS: (css) => {
-          const result = new CleanCSS({ level: 1 }).minify(css);
-          if (result.errors.length) {
-            throw new Error(`clean-css failed for inline CSS in ${sourceRel}: ${result.errors.join('; ')}`);
-          }
-          return result.styles;
-        },
-        removeAttributeQuotes: false,
-        removeComments: true,
-      });
+      return minifyHtmlPreservingInlineStyles(input, sourceRel);
     case '.json':
       return JSON.stringify(JSON.parse(input));
     default:
