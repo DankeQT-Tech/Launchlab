@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -27,6 +26,16 @@ if (!luamin || typeof luamin.minify !== 'function') {
 async function ensureCleanDir(dirPath) {
   await fs.rm(dirPath, { recursive: true, force: true });
   await fs.mkdir(dirPath, { recursive: true });
+}
+
+async function removeLegacyArtifacts() {
+  const entries = await fs.readdir(RELEASE_DIR, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (entry.name === 'SHA256SUMS.txt' || /^LaunchLab-v.+\.zip$/i.test(entry.name)) {
+      await fs.rm(path.join(RELEASE_DIR, entry.name), { force: true });
+    }
+  }
 }
 
 async function copyEntry(sourceRel, stageRel = sourceRel) {
@@ -125,41 +134,20 @@ async function zipDirectory(sourceDir, zipPath) {
   });
 }
 
-async function sha256(filePath) {
-  const buffer = await fs.readFile(filePath);
-  return createHash('sha256').update(buffer).digest('hex');
-}
-
 async function main() {
-  const info = JSON.parse(await fs.readFile(path.join(ROOT, 'info.json'), 'utf8'));
-  const version = info.version;
-  const versionedName = `LaunchLab-v${version}.zip`;
-  const latestName = 'LaunchLab.zip';
-  const versionedZip = path.join(RELEASE_DIR, versionedName);
-  const latestZip = path.join(RELEASE_DIR, latestName);
-  const checksumsPath = path.join(RELEASE_DIR, 'SHA256SUMS.txt');
+  const latestZip = path.join(RELEASE_DIR, 'LaunchLab.zip');
 
   await fs.mkdir(RELEASE_DIR, { recursive: true });
   await ensureCleanDir(STAGE_DIR);
+  await removeLegacyArtifacts();
 
   for (const entry of SOURCE_ENTRIES) {
     await copyEntry(entry);
   }
 
-  await zipDirectory(STAGE_DIR, versionedZip);
-  await fs.copyFile(versionedZip, latestZip);
+  await zipDirectory(STAGE_DIR, latestZip);
 
-  const versionedHash = await sha256(versionedZip);
-  const latestHash = await sha256(latestZip);
-  await fs.writeFile(
-    checksumsPath,
-    `${versionedHash}  ${path.basename(versionedZip)}\n${latestHash}  ${path.basename(latestZip)}\n`,
-    'utf8'
-  );
-
-  console.log(`Built ${path.relative(ROOT, versionedZip)}`);
   console.log(`Built ${path.relative(ROOT, latestZip)}`);
-  console.log(`Built ${path.relative(ROOT, checksumsPath)}`);
 }
 
 main().catch((error) => {

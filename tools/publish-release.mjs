@@ -31,20 +31,19 @@ function releaseExists(repo, tag) {
   }
 }
 
+function releaseAssetNames(repo, tag) {
+  const output = run('gh', ['release', 'view', tag, '--repo', repo, '--json', 'assets'], { capture: true });
+  const data = JSON.parse(output);
+  return Array.isArray(data.assets) ? data.assets.map((asset) => asset.name).filter(Boolean) : [];
+}
+
 async function main() {
   const info = JSON.parse(await fs.readFile(path.join(ROOT, 'info.json'), 'utf8'));
   const version = info.version;
   const tag = `v${version}`;
   const title = `LaunchLab ${version}`;
   const latestZip = path.join(ROOT, 'release', 'LaunchLab.zip');
-  const versionedZip = path.join(ROOT, 'release', `LaunchLab-v${version}.zip`);
-  const checksums = path.join(ROOT, 'release', 'SHA256SUMS.txt');
-  const notes = [
-    `Public packaged release for LaunchLab ${version}.`,
-    '',
-    'This repository only hosts release downloads.',
-    'Development stays in the private source repository.',
-  ].join('\n');
+  const notes = '';
 
   run('node', ['tools/build-release.mjs']);
 
@@ -52,7 +51,6 @@ async function main() {
     run('gh', [
       'repo', 'create', RELEASE_REPO,
       '--public',
-      '--description', 'Public downloads for LaunchLab',
       '--add-readme',
     ]);
   }
@@ -61,8 +59,6 @@ async function main() {
     run('gh', [
       'release', 'upload', tag,
       latestZip,
-      versionedZip,
-      checksums,
       '--repo', RELEASE_REPO,
       '--clobber',
     ]);
@@ -72,12 +68,20 @@ async function main() {
       '--title', title,
       '--notes', notes,
     ]);
+    for (const assetName of releaseAssetNames(RELEASE_REPO, tag)) {
+      if (assetName !== 'LaunchLab.zip') {
+        run('gh', [
+          'release', 'delete-asset', tag,
+          assetName,
+          '--repo', RELEASE_REPO,
+          '--yes',
+        ]);
+      }
+    }
   } else {
     run('gh', [
       'release', 'create', tag,
       latestZip,
-      versionedZip,
-      checksums,
       '--repo', RELEASE_REPO,
       '--title', title,
       '--notes', notes,
