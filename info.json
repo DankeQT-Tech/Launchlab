@@ -1,7 +1,7 @@
 {
   "name": "LaunchLab",
   "author": "DankeQT",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "description": "LaunchLab - drag launch optimizer by DankeQT",
   "type": "lua",
   "license": "CC BY-NC 4.0"

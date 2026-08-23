@@ -11,7 +11,7 @@ local _ltn12Ok, ltn12 = pcall(require, 'ltn12')
 local _socketOk, socket = pcall(require, 'socket')
 
 -- ─── Constants ───────────────────────────────────────────────────────────────
-local APP_VERSION          = "0.3.9"
+local APP_VERSION          = "0.3.10"
 local IN_PER_M             = 39.37007874015748
 local DEFAULT_TIRE_DIAM_IN = 28.0
 local DEFAULT_CG_Z_M       = 0.50
