@@ -1,0 +1,16 @@
+{
+  "name": "launchlab-private-build",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "release:build": "node tools/build-release.mjs",
+    "release:publish": "node tools/publish-release.mjs"
+  },
+  "devDependencies": {
+    "archiver": "^7.0.1",
+    "clean-css": "^5.3.3",
+    "html-minifier-terser": "^7.2.0",
+    "luamin": "^1.0.4",
+    "terser": "^5.39.0"
+  }
+}
